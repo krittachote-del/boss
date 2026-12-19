@@ -1,0 +1,16 @@
+{
+  "entity.godboss.god_boss": "The Absolute One",
+  "item.godboss.god_boss_spawn_egg": "The Absolute One Spawn Egg",
+  "commands.godboss.defeated": "Began the defeat sequence of %s God Boss(es)",
+  "commands.godboss.none": "No God Boss found in this dimension",
+  "godboss.speech.1": "You came all the way here... admirable.",
+  "godboss.speech.2": "I was never made to lose. I simply chose to end here.",
+  "godboss.speech.3": "Everything you see is just a line of code I can overwrite.",
+  "godboss.speech.4": "Do not despair. This story is not over... we will meet again.",
+  "godboss.taunt.1": "Your strikes mean nothing.",
+  "godboss.taunt.2": "I can see the end of your code.",
+  "godboss.taunt.3": "Try again. It changes nothing.",
+  "godboss.taunt.4": "Why do you still resist?",
+  "godboss.taunt.5": "Existence is a privilege I can revoke.",
+  "godboss.taunt.6": "Look at me. Look at what you cannot touch."
+}
