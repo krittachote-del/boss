@@ -78,7 +78,7 @@ public final class ErasureSkill {
         if (target instanceof ServerPlayer player) {
             // A connected player must not be discarded (that desyncs the session), so "erasure" means
             // a kill with a damage source that bypasses creative mode, armour, totems and invulnerability.
-            DamageSource src = level.damageSources().source(DamageTypes.GENERIC_KILL, boss);
+            DamageSource src = level.damageSources().genericKill();
             player.hurt(src, Float.MAX_VALUE);
         } else {
             target.discard();   // Entity.RemovalReason.DISCARDED - no death, no drops, no events
