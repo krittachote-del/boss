@@ -12,6 +12,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.RenderLevelStageEvent;
 import net.minecraftforge.client.event.ViewportEvent;
@@ -20,79 +21,123 @@ import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import org.joml.Matrix4f;
 
+import java.util.Random;
+
 /**
- * Turns the sky and fog golden while a God Boss is within 250 blocks.
- * - ViewportEvent.ComputeFogColor tints fog / horizon.
- * - RenderLevelStageEvent (AFTER_SKY) paints a gradient dome over the vanilla sky (sun, moon and stars included).
- * The intensity is eased every tick so the sky fades instead of popping.
+ * The sky around the boss, in three layers that fade into each other:
+ *  - gold  (Phase 1, within 250 blocks)
+ *  - space (Phase 2: black void, stars, violet haze)
+ *  - white-gold heaven (inside the Eternal Heaven domain)
+ * ViewportEvent.ComputeFogColor tints fog / horizon, RenderLevelStageEvent (AFTER_SKY) paints the domes over the vanilla sky.
  */
 @Mod.EventBusSubscriber(modid = GodBossMod.MOD_ID, value = Dist.CLIENT)
 public final class GoldenSkyHandler {
     private static final double FULL_RANGE = 200.0, MAX_RANGE = 250.0;
     private static final float[] GOLD = {1.0F, 0.80F, 0.16F};
     private static final float[] HORIZON = {1.0F, 0.90F, 0.45F};
+    private static final int STAR_COUNT = 700;
+    private static final float[][] STAR_QUADS = new float[STAR_COUNT][12];    // 4 corners x (x, y, z)
 
-    private static float intensity, prevIntensity, flash, prevFlash;
+    private static float gold, prevGold, space, prevSpace;
+
+    static {
+        Random r = new Random(99);
+        for (int i = 0; i < STAR_COUNT; i++) {
+            double a = r.nextDouble() * Math.PI * 2, y = r.nextDouble() * 2 - 1, rad = Math.sqrt(1 - y * y);
+            Vec3 d = new Vec3(Math.cos(a) * rad, y, Math.sin(a) * rad).scale(95.0);
+            Vec3 ref = Math.abs(y) > 0.95 ? new Vec3(1, 0, 0) : new Vec3(0, 1, 0);
+            double size = 0.25 + r.nextDouble() * 0.45;
+            Vec3 right = d.cross(ref).normalize().scale(size), up = right.cross(d).normalize().scale(size);
+            Vec3[] c = {d.add(right).add(up), d.subtract(right).add(up), d.subtract(right).subtract(up), d.add(right).subtract(up)};
+            for (int k = 0; k < 4; k++) { STAR_QUADS[i][k * 3] = (float) c[k].x; STAR_QUADS[i][k * 3 + 1] = (float) c[k].y; STAR_QUADS[i][k * 3 + 2] = (float) c[k].z; }
+        }
+    }
 
     private GoldenSkyHandler() {}
 
     @SubscribeEvent
     public static void onClientTick(TickEvent.ClientTickEvent event) {
         if (event.phase != TickEvent.Phase.END) return;
-        prevIntensity = intensity;
-        prevFlash = flash;
+        prevGold = gold;
+        prevSpace = space;
         Minecraft mc = Minecraft.getInstance();
-        float target = 0.0F, flashTarget = 0.0F;
+        float goldT = 0.0F, spaceT = 0.0F;
         if (mc.level != null && mc.player != null) {
             for (Entity e : mc.level.entitiesForRendering()) {
                 if (!(e instanceof GodBossEntity boss) || boss.isRemoved()) continue;
                 double d = Math.sqrt(boss.distanceToSqr(mc.player));
-                float t = d <= FULL_RANGE ? 1.0F : d >= MAX_RANGE ? 0.0F : (float) ((MAX_RANGE - d) / (MAX_RANGE - FULL_RANGE));
-                if (boss.getState() == GodBossEntity.DEATH) {
-                    t *= Mth.clamp(1.0F - (boss.getStateTicks() - GodBossEntity.DEATH_ANIM_TICKS) / 160.0F, 0.0F, 1.0F);
-                }
-                target = Math.max(target, t);
-                if (boss.getState() == GodBossEntity.ULTIMATE) {      // white-gold flash around the strike
-                    int s = boss.getStateTicks();
-                    float f = s < GodBossEntity.ULTIMATE_HIT_TICK ? (s - 60) / 28.0F : 1.0F - (s - GodBossEntity.ULTIMATE_HIT_TICK) / 22.0F;
-                    flashTarget = Math.max(flashTarget, Mth.clamp(f, 0.0F, 1.0F) * t);
+                float f = d <= FULL_RANGE ? 1.0F : d >= MAX_RANGE ? 0.0F : (float) ((MAX_RANGE - d) / (MAX_RANGE - FULL_RANGE));
+                if (boss.getPhase() == 2) {
+                    spaceT = Math.max(spaceT, f);
+                } else if (boss.getState() == GodBossEntity.DEATH && boss.getStateTicks() >= 200) {
+                    float k = Mth.clamp((boss.getStateTicks() - 200) / 70.0F, 0.0F, 1.0F);       // after "NO!!!!" the sky turns into space
+                    goldT = Math.max(goldT, f * (1 - k));
+                    spaceT = Math.max(spaceT, f * k);
+                } else {
+                    goldT = Math.max(goldT, f);
                 }
             }
         }
-        intensity += (target - intensity) * 0.06F;
-        if (Math.abs(target - intensity) < 0.002F) intensity = target;
-        flash += (flashTarget - flash) * 0.35F;
+        gold += (goldT - gold) * 0.06F;
+        space += (spaceT - space) * 0.06F;
+        if (Math.abs(goldT - gold) < 0.002F) gold = goldT;
+        if (Math.abs(spaceT - space) < 0.002F) space = spaceT;
     }
 
     private static float partial(float prev, float cur, double pt) { return Mth.lerp((float) pt, prev, cur); }
 
     @SubscribeEvent
     public static void onFogColor(ViewportEvent.ComputeFogColor event) {
-        float i = partial(prevIntensity, intensity, event.getPartialTick());
-        if (i <= 0.001F) return;
-        float f = partial(prevFlash, flash, event.getPartialTick());
-        event.setRed(Mth.lerp(i, event.getRed(), Mth.lerp(f, GOLD[0], 1.0F)));
-        event.setGreen(Mth.lerp(i, event.getGreen(), Mth.lerp(f, GOLD[1], 0.97F)));
-        event.setBlue(Mth.lerp(i, event.getBlue(), Mth.lerp(f, GOLD[2], 0.75F)));
+        float g = partial(prevGold, gold, event.getPartialTick());
+        float s = partial(prevSpace, space, event.getPartialTick());
+        float dm = CutsceneClient.getDomainTint((float) event.getPartialTick());
+        float r = event.getRed(), gr = event.getGreen(), b = event.getBlue();
+        if (g > 0.001F) { r = Mth.lerp(g, r, GOLD[0]); gr = Mth.lerp(g, gr, GOLD[1]); b = Mth.lerp(g, b, GOLD[2]); }
+        if (s > 0.001F) { r = Mth.lerp(s, r, 0.03F); gr = Mth.lerp(s, gr, 0.01F); b = Mth.lerp(s, b, 0.07F); }
+        if (dm > 0.001F) { r = Mth.lerp(dm, r, 1.0F); gr = Mth.lerp(dm, gr, 0.96F); b = Mth.lerp(dm, b, 0.72F); }
+        event.setRed(r); event.setGreen(gr); event.setBlue(b);
     }
 
     @SubscribeEvent
     public static void onRenderLevel(RenderLevelStageEvent event) {
         if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_SKY) return;
-        float i = partial(prevIntensity, intensity, event.getPartialTick());
-        if (i <= 0.001F) return;
-        float f = partial(prevFlash, flash, event.getPartialTick());
+        double pt = event.getPartialTick();
+        float g = partial(prevGold, gold, pt), s = partial(prevSpace, space, pt), dm = CutsceneClient.getDomainTint((float) pt);
+        if (g <= 0.001F && s <= 0.001F && dm <= 0.001F) return;
 
-        float[] top = {Mth.lerp(f, GOLD[0], 1.0F), Mth.lerp(f, GOLD[1] - 0.10F, 0.98F), Mth.lerp(f, GOLD[2], 0.80F), 0.92F * i};
-        float[] hor = {Mth.lerp(f, HORIZON[0], 1.0F), Mth.lerp(f, HORIZON[1], 1.0F), Mth.lerp(f, HORIZON[2], 0.90F), 0.97F * i};
-
-        Matrix4f m = event.getPoseStack().last().pose();   // already rotated by the camera, origin = camera
+        Matrix4f m = event.getPoseStack();           // Forge 1.20.1: this IS the camera-rotated model-view matrix (not a PoseStack)
         RenderSystem.enableBlend();
         RenderSystem.defaultBlendFunc();
         RenderSystem.depthMask(false);
         RenderSystem.disableCull();
         RenderSystem.setShader(GameRenderer::getPositionColorShader);
 
+        if (g > 0.001F) dome(m, new float[]{GOLD[0], GOLD[1] - 0.10F, GOLD[2], 0.92F * g}, new float[]{HORIZON[0], HORIZON[1], HORIZON[2], 0.97F * g});
+        if (s > 0.001F) {
+            dome(m, new float[]{0.004F, 0.004F, 0.03F, s}, new float[]{0.10F, 0.03F, 0.20F, s});
+            stars(m, s);
+        }
+        if (dm > 0.001F) dome(m, new float[]{1.0F, 0.98F, 0.80F, 0.95F * dm}, new float[]{1.0F, 0.93F, 0.60F, 0.98F * dm});
+
+        RenderSystem.depthMask(true);
+        RenderSystem.enableCull();
+        RenderSystem.disableBlend();
+    }
+
+    private static void stars(Matrix4f m, float a) {
+        long time = Minecraft.getInstance().level != null ? Minecraft.getInstance().level.getGameTime() : 0;
+        BufferBuilder b = Tesselator.getInstance().getBuilder();
+        b.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
+        for (int i = 0; i < STAR_COUNT; i++) {
+            float tw = 0.55F + 0.45F * (float) Math.sin(time * 0.07 + i * 1.7);
+            float[] q = STAR_QUADS[i];
+            for (int k = 0; k < 4; k++) b.vertex(m, q[k * 3], q[k * 3 + 1], q[k * 3 + 2]).color(0.92F, 0.94F, 1.0F, a * tw).endVertex();
+        }
+        BufferUploader.drawWithShader(b.end());
+    }
+
+    /** A box around the camera: zenith colour on top, horizon colour at the equator. */
+    private static void dome(Matrix4f m, float[] top, float[] hor) {
         final float s = 100.0F;
         BufferBuilder b = Tesselator.getInstance().getBuilder();
         b.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
@@ -105,10 +150,6 @@ public final class GoldenSkyHandler {
             quad(b, m, a[0], -s, a[1], c[0], -s, c[1], c[0], 0, c[1], a[0], 0, a[1], hor, hor, hor, hor); // lower wall
         }
         BufferUploader.drawWithShader(b.end());
-
-        RenderSystem.depthMask(true);
-        RenderSystem.enableCull();
-        RenderSystem.disableBlend();
     }
 
     private static void quad(BufferBuilder b, Matrix4f m,

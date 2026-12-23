@@ -15,10 +15,13 @@ public final class ClientModEvents {
     @SubscribeEvent
     public static void registerRenderers(EntityRenderersEvent.RegisterRenderers event) {
         event.registerEntityRenderer(ModEntities.GOD_BOSS.get(), GodBossRenderer::new);
+        event.registerEntityRenderer(ModEntities.SKILL_FX.get(), SkillFxRenderer::new);
+        event.registerEntityRenderer(ModEntities.CELESTIAL_DRAGON.get(), DragonRenderer::new);
     }
 
     @SubscribeEvent
     public static void registerOverlays(RegisterGuiOverlaysEvent event) {
         event.registerAboveAll("infinity", InfinityOverlay.OVERLAY);
+        event.registerAboveAll("cutscene", CutsceneOverlay.OVERLAY);
     }
 }

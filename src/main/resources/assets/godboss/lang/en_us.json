@@ -12,5 +12,9 @@
   "godboss.taunt.3": "Try again. It changes nothing.",
   "godboss.taunt.4": "Why do you still resist?",
   "godboss.taunt.5": "Existence is a privilege I can revoke.",
-  "godboss.taunt.6": "Look at me. Look at what you cannot touch."
+  "godboss.taunt.6": "Look at me. Look at what you cannot touch.",
+  "entity.godboss.god_boss.phase2": "THE ABSOLUTE END",
+  "entity.godboss.skill_fx": "Skill Effect",
+  "entity.godboss.celestial_dragon": "Celestial Dragon",
+  "commands.godboss.done": "Applied to %s God Boss(es)"
 }

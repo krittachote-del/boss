@@ -12,5 +12,9 @@
   "godboss.taunt.3": "ลองอีกสิ ก็ไม่เปลี่ยนอะไร",
   "godboss.taunt.4": "ทำไมยังขัดขืนอยู่อีก",
   "godboss.taunt.5": "การมีอยู่คือสิทธิ์ที่ข้าเพิกถอนได้",
-  "godboss.taunt.6": "มองข้าสิ... มองสิ่งที่เจ้าแตะต้องไม่ได้"
+  "godboss.taunt.6": "มองข้าสิ... มองสิ่งที่เจ้าแตะต้องไม่ได้",
+  "entity.godboss.god_boss.phase2": "จุดจบสัมบูรณ์",
+  "entity.godboss.skill_fx": "เอฟเฟกต์สกิล",
+  "entity.godboss.celestial_dragon": "มังกรสวรรค์",
+  "commands.godboss.done": "ใช้กับบอส %s ตัวแล้ว"
 }

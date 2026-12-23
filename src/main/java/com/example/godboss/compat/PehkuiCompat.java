@@ -19,6 +19,7 @@ public final class PehkuiCompat {
     private static Method setScale;
     private static Method setTargetScale;
     private static Method getScale;
+    private static Method setScaleTickDelay;   // optional - missing in very old versions
 
     private PehkuiCompat() {}
 
@@ -34,6 +35,7 @@ public final class PehkuiCompat {
             setScale = scaleData.getMethod("setScale", float.class);
             setTargetScale = scaleData.getMethod("setTargetScale", float.class);
             getScale = scaleData.getMethod("getScale");
+            try { setScaleTickDelay = scaleData.getMethod("setScaleTickDelay", int.class); } catch (NoSuchMethodException ignored) { }
             available = true;
         } catch (ReflectiveOperationException | LinkageError ex) {
             GodBossMod.LOGGER.warn("Pehkui API not found - the boss will stay at normal size.", ex);
@@ -55,6 +57,20 @@ public final class PehkuiCompat {
             setTargetScale.invoke(data, scale);
         } catch (ReflectiveOperationException | RuntimeException ex) {
             GodBossMod.LOGGER.error("Failed to apply Pehkui scale", ex);
+        }
+    }
+
+    /** Tweens to {@code scale} over {@code ticks} (falls back to an instant change if the delay API is missing). */
+    public static void setBaseScaleSmooth(Entity entity, float scale, int ticks) {
+        init();
+        if (!available) return;
+        try {
+            Object data = getScaleData.invoke(baseType, entity);
+            if (setScaleTickDelay != null) setScaleTickDelay.invoke(data, ticks);
+            setTargetScale.invoke(data, scale);
+            if (setScaleTickDelay == null) setScale.invoke(data, scale);
+        } catch (ReflectiveOperationException | RuntimeException ex) {
+            GodBossMod.LOGGER.error("Failed to tween Pehkui scale", ex);
         }
     }
 

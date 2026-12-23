@@ -1,7 +1,9 @@
 package com.example.godboss.registry;
 
 import com.example.godboss.GodBossMod;
+import com.example.godboss.entity.CelestialDragonEntity;
 import com.example.godboss.entity.GodBossEntity;
+import com.example.godboss.entity.SkillFxEntity;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.TagKey;
@@ -24,9 +26,27 @@ public final class ModEntities {
                     .updateInterval(2)
                     .build(new ResourceLocation(GodBossMod.MOD_ID, "god_boss").toString()));
 
+    /** Visual-only 3D effects (rift, shock wave, black hole, universe, big bang...). Never saved, cannot be /summoned. */
+    public static final RegistryObject<EntityType<SkillFxEntity>> SKILL_FX = ENTITIES.register("skill_fx",
+            () -> EntityType.Builder.<SkillFxEntity>of(SkillFxEntity::new, MobCategory.MISC)
+                    .sized(2.0F, 2.0F).fireImmune().noSave().noSummon()
+                    .clientTrackingRange(32).updateInterval(1)
+                    .build(new ResourceLocation(GodBossMod.MOD_ID, "skill_fx").toString()));
+
+    /** The celestial dragon. A plain Entity (not living): no health, nothing to hurt. */
+    public static final RegistryObject<EntityType<CelestialDragonEntity>> CELESTIAL_DRAGON = ENTITIES.register("celestial_dragon",
+            () -> EntityType.Builder.<CelestialDragonEntity>of(CelestialDragonEntity::new, MobCategory.MISC)
+                    .sized(4.0F, 4.0F).fireImmune().noSave().noSummon()
+                    .clientTrackingRange(32).updateInterval(1)
+                    .build(new ResourceLocation(GodBossMod.MOD_ID, "celestial_dragon").toString()));
+
     /** Entity type tag: anything listed in data/godboss/tags/entity_types/erase_immune.json survives erasure. */
     public static final TagKey<EntityType<?>> ERASE_IMMUNE =
             TagKey.create(Registries.ENTITY_TYPE, new ResourceLocation(GodBossMod.MOD_ID, "erase_immune"));
+
+    /** Beings so strong they are NOT under the rules of the Eternal Heaven domain: their presence shatters it. Empty by default. */
+    public static final TagKey<EntityType<?>> BEYOND_DOMAIN =
+            TagKey.create(Registries.ENTITY_TYPE, new ResourceLocation(GodBossMod.MOD_ID, "beyond_domain"));
 
     private ModEntities() {}
 }

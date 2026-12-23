@@ -12,11 +12,14 @@ Rotation conventions (verified from GeckoLib 4 source, file values are
 negated on X/Y when baked):  arm forward = X -90, left arm outward = Z negative,
 visually clockwise (seen from the front) = Z positive.
 """
-import json, math, os, random
+import json, math, os, random, sys
 import numpy as np
 from PIL import Image, ImageDraw
 
 MOD_ID = "godboss"
+VARIANT = os.environ.get("GB_VARIANT", "p1")     # p1 = golden form, p2 = white form (python tools/generate_all.py builds both)
+P2 = VARIANT == "p2"
+SUF = "2" if P2 else ""
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 ASSETS = os.path.join(ROOT, "src/main/resources/assets", MOD_ID)
 ATLAS = 2048
@@ -192,6 +195,24 @@ cube("back_magic_disc", "circle_v", [-DISC_SIZE / 2, RING_C[1] - DISC_SIZE / 2, 
 add_bone("floor_magic_circle", None, (0, 0.3, 0))
 cube("floor_magic_circle", "circle", [-FLOOR_SIZE / 2, 0.2, -FLOOR_SIZE / 2], [FLOOR_SIZE, 0.3, FLOOR_SIZE])
 
+if P2:
+    # small glowing magic circles that spin around the arms
+    for side, sd in (("left", 1), ("right", -1)):
+        cx = sd * 12.6
+        add_bone(f"{side}_arm_circle", f"{side}_arm", (cx, 42.0, 0))
+        cube(f"{side}_arm_circle", "circle", [cx - 13, 42.0, -13], [26, 0.3, 26])
+        add_bone(f"{side}_forearm_circle", f"{side}_forearm", (cx, 31.0, 0))
+        cube(f"{side}_forearm_circle", "circle", [cx - 10, 31.0, -10], [20, 0.3, 20])
+    # the Minecraft world he holds and crushes in THE WORLD IS END (a tiny block-planet)
+    add_bone("held_world", "body", (0, 50, -22))
+    cube("held_world", "stone", [-8, 42, -30], [16, 5, 16])
+    cube("held_world", "dirt", [-8, 47, -30], [16, 8, 16])
+    cube("held_world", "grass", [-8.1, 55, -30.1], [16.2, 3, 16.2])
+    cube("held_world", "water", [-5.5, 58.05, -27.5], [6, 0.3, 6])
+    cube("held_world", "log", [2.2, 58, -23.5], [1.8, 5, 1.8])
+    cube("held_world", "leaf", [0.2, 62, -25.5], [5.8, 4.5, 5.8])
+    cube("held_world", "cloud", [-6, 66, -26], [9, 2, 5])
+
 # ------------------------------------------------------------------ atlas
 class Packer:
     def __init__(self):
@@ -235,7 +256,7 @@ def try_pack(K):
                 if is_circle_face(m, f):
                     continue
                 if m.startswith("circle"):
-                    m = "dark"
+                    m = "clear"
                 needs.add((m, max(2, math.ceil(a * K)), max(2, math.ceil(bb * K))))
     for m, w, h in sorted(needs, key=lambda t: -t[1] * t[2]):
         pk.alloc(m, w, h)
@@ -262,7 +283,7 @@ for name in order:
             if is_circle_face(c["mat"], f):
                 uv[f] = {"uv": [0, 0], "uv_size": [CIRCLE_PX, CIRCLE_PX]}
             else:
-                m = "dark" if c["mat"].startswith("circle") else c["mat"]
+                m = "clear" if c["mat"].startswith("circle") else c["mat"]
                 x, y, w, h = pk.alloc(m, max(2, math.ceil(a * K)), max(2, math.ceil(bb * K)))
                 uv[f] = {"uv": [x, y], "uv_size": [w, h]}
         o = {"origin": [round(v, 3) for v in c["origin"]], "size": [round(v, 3) for v in c["size"]], "uv": uv}
@@ -275,11 +296,11 @@ for name in order:
     geo_bones.append(out)
 
 geo = {"format_version": "1.12.0", "minecraft:geometry": [{
-    "description": {"identifier": "geometry.godboss.boss", "texture_width": ATLAS, "texture_height": ATLAS,
+    "description": {"identifier": f"geometry.godboss.boss{SUF}", "texture_width": ATLAS, "texture_height": ATLAS,
                     "visible_bounds_width": 140, "visible_bounds_height": 140, "visible_bounds_offset": [0, 52, 0]},
     "bones": geo_bones}]}
 os.makedirs(os.path.join(ASSETS, "geo"), exist_ok=True)
-with open(os.path.join(ASSETS, "geo/boss_model.geo.json"), "w") as f:
+with open(os.path.join(ASSETS, f"geo/boss{SUF}_model.geo.json"), "w") as f:
     json.dump(geo, f, separators=(",", ":"))
 
 # ------------------------------------------------------------------ animations
@@ -415,51 +436,236 @@ for name, k, s_ in WINGS:
 K_(a, "back_magic_disc", "scale", [(0, [1, 1, 1]), (3.2, [1.2, 1.2, 1.2], SIN), (4.4, [1.45, 1.45, 1.45]), (5.5, [1, 1, 1], SIN)])
 K_(a, "back_magic_disc", "rotation", [(0, [0, 0, 0]), (5.5, [0, 0, 1080], "easeInOutQuad")])
 
-# ---- death (12 s, hold): circle appears under the feet, rings shatter, he falls back slowly and turns to dust
-a = new("animation.boss.death", 12.0, "hold_on_last_frame")
-rnd = random.Random(99)
-for ring, n, R in (("back_ring_outer", N_OUT, R_OUT), ("back_ring_inner", N_IN, R_IN)):
-    for i in range(n):
-        al = math.radians(360.0 * i / n)
-        dx, dy = math.sin(al), math.cos(al)
-        dist = rnd.uniform(45, 120)
-        t0 = 0.4 + rnd.random() * 0.9
-        end = [dx * dist, dy * dist - rnd.uniform(0, 50), rnd.uniform(-30, 70)]
-        sn = f"{ring}_seg_{i:02d}"
-        K_(a, sn, "position", [(0, [0, 0, 0]), (t0, [0, 0, 0]), (3.6, end, "easeOutCubic"), (6, [end[0] * 1.1, end[1] - 40, end[2] * 1.1])])
-        K_(a, sn, "rotation", [(0, [0, 0, 0]), (t0, [0, 0, 0]), (3.6, [rnd.uniform(-540, 540), rnd.uniform(-540, 540), rnd.uniform(-540, 540)], "easeOutCubic")])
-        K_(a, sn, "scale", [(0, [1, 1, 1]), (2.6, [1, 1, 1]), (4.2, [0, 0, 0], "easeInQuad")])
-K_(a, "back_magic_disc", "scale", [(0, [1, 1, 1]), (1.0, [1.1, 1.1, 1.1]), (2.6, [0, 0, 0], "easeInCubic")])
-# the circle under his feet
-K_(a, "floor_magic_circle", "scale", [(0, [0, 0, 0]), (1.6, [1, 1, 1], "easeOutCubic"), (11.2, [1, 1, 1]), (12, [0, 0, 0], "easeInCubic")])
-K_(a, "floor_magic_circle", "rotation", [(0, [0, 0, 0]), (12, [0, -180, 0], "easeOutQuad")])
-# falling: knees buckle, then the whole body tips backwards (root pivots at the feet) and lies on the circle
-K_(a, "root", "rotation", [(0, [0, 0, 0]), (2.0, [-3, 0, 0], SIN), (3.6, [-14, 0, 0], "easeInQuad"), (4.6, [-45, 0, 0], "easeInQuad"), (5.6, [-90, 0, 0], "easeInQuad")])
-K_(a, "root", "position", [(0, [0, 0, 0]), (2.2, [0, -4, 0], SIN), (4.6, [0, -4, 0]), (5.6, [0, 7, 0], "easeInQuad")])
-for sd in ("left", "right"):
-    s_ = 1 if sd == "left" else -1
-    K_(a, f"{sd}_leg", "rotation", [(0, [3, 0, 0]), (2.2, [-34, 0, 0], SIN)])
-    K_(a, f"{sd}_shin", "rotation", [(0, [-4, 0, 0]), (2.2, [60, 0, 0], SIN)])
-    K_(a, f"{sd}_arm", "rotation", [(0, [0, 0, OUT[sd] * 8]), (3.0, [-8, 0, OUT[sd] * 30], SIN), (5.6, [10, 0, OUT[sd] * 46], "easeOutCubic")])
-    K_(a, f"{sd}_forearm", "rotation", [(0, [-8, 0, 0]), (3.0, [-30, 0, 0], SIN)])
-    K_(a, f"{sd}_hand", "rotation", [(0, [0, 0, 0]), (3.0, [-20, 0, 0], SIN)])
-K_(a, "body", "rotation", [(0, [0, 0, 0]), (2.0, [-8, 0, 0], SIN), (4.0, [-4, 0, 0], SIN)])
-K_(a, "head", "rotation", [(0, [0, 0, 0]), (2.0, [-22, 0, 4], SIN), (5.6, [-30, 0, 10], "easeOutCubic")])
-for name, k, s_ in WINGS:                                   # wings droop, then vanish before he lies down
-    K_(a, name, "rotation", [(0, [0, 0, 0]), (3.0, [0, 0, s_ * (28 + k * 3)], SIN)])
-    K_(a, name, "scale", [(0, [1, 1, 1]), (2.6 + k * 0.18, [1, 1, 1]), (4.6, [0, 0, 0], "easeInCubic")])
-K_(a, "sky_magic_circle", "scale", [(0, [1, 1, 1]), (3.0, [1, 1, 1]), (5.0, [0, 0, 0], "easeInCubic")])
-K_(a, "sky_magic_circle", "rotation", [(0, [0, 0, 0]), (5, [0, 60, 0], "easeOutQuad")])
-# dust: every part shrinks to nothing, head first (server spawns the particles at the same time)
-def fade(bone, t0, t1):
+def shatter_rings(a, t_min=0.4, t_rng=0.9, t_end=3.6):
+    rnd = random.Random(99)
+    for ring, n in (("back_ring_outer", N_OUT), ("back_ring_inner", N_IN)):
+        for i in range(n):
+            al = math.radians(360.0 * i / n)
+            dx, dy = math.sin(al), math.cos(al)
+            dist = rnd.uniform(45, 120)
+            t0 = t_min + rnd.random() * t_rng
+            end = [dx * dist, dy * dist - rnd.uniform(0, 50), rnd.uniform(-30, 70)]
+            sn = f"{ring}_seg_{i:02d}"
+            K_(a, sn, "position", [(0, [0, 0, 0]), (t0, [0, 0, 0]), (t_end, end, "easeOutCubic"), (t_end + 2.4, [end[0] * 1.1, end[1] - 40, end[2] * 1.1])])
+            K_(a, sn, "rotation", [(0, [0, 0, 0]), (t0, [0, 0, 0]), (t_end, [rnd.uniform(-540, 540), rnd.uniform(-540, 540), rnd.uniform(-540, 540)], "easeOutCubic")])
+            K_(a, sn, "scale", [(0, [1, 1, 1]), (t_end - 1.0, [1, 1, 1]), (t_end + 0.6, [0, 0, 0], "easeInQuad")])
+
+def fade(a, bone, t0, t1):
     K_(a, bone, "scale", [(0, [1, 1, 1]), (t0, [1, 1, 1]), (t1, [0, 0, 0], "easeInCubic")])
-fade("head", 7.0, 9.0)
-for sd in ("left", "right"):
-    fade(f"{sd}_arm", 7.2, 9.4); fade(f"{sd}_leg", 8.8, 11.6)
-fade("body", 8.0, 11.0); fade("robe", 8.0, 10.4)
+
+def floor_circle(a, appear, vanish_from, length):
+    K_(a, "floor_magic_circle", "scale", [(0, [0, 0, 0]), (appear, [1, 1, 1], "easeOutCubic"), (vanish_from, [1, 1, 1]), (length, [0, 0, 0], "easeInCubic")])
+    K_(a, "floor_magic_circle", "rotation", [(0, [0, 0, 0]), (length, [0, -180, 0], "easeOutQuad")])
+
+def scaled_copy(src, dst, factor, loop):
+    import copy
+    d = copy.deepcopy(anims[src])
+    d["animation_length"] = d["animation_length"] * factor
+    d["loop"] = loop
+    for bn in d["bones"].values():
+        for chan, frames in list(bn.items()):
+            bn[chan] = {tk(float(t) * factor): v for t, v in frames.items()}
+    anims[dst] = d
+
+if not P2:
+    # ---- PHASE-1 DEATH (10 s, hold): kneels on one knee, collapses forward, dissolves into the air
+    a = new("animation.boss.death", 10.0, "hold_on_last_frame")
+    shatter_rings(a)
+    floor_circle(a, 1.6, 9.2, 10.0)
+    K_(a, "back_magic_disc", "scale", [(0, [1, 1, 1]), (1.0, [1.1, 1.1, 1.1], SIN), (2.6, [0, 0, 0], "easeInCubic")])
+    K_(a, "sky_magic_circle", "scale", [(0, [1, 1, 1]), (3.0, [1, 1, 1]), (5.0, [0, 0, 0], "easeInCubic")])
+    K_(a, "sky_magic_circle", "rotation", [(0, [0, 0, 0]), (5, [0, 60, 0], "easeOutQuad")])
+    K_(a, "root", "position", [(0, [0, 0, 0]), (2.5, [0, -19.6, 0], "easeInOutSine"), (4.2, [0, -19.6, 0]), (5.5, [0, 8, 0], "easeInQuad")])
+    K_(a, "root", "rotation", [(0, [0, 0, 0]), (3.0, [4, 0, 0], SIN), (4.2, [30, 0, 0], "easeInQuad"), (5.5, [90, 0, 0], "easeInQuad")])
+    K_(a, "left_leg", "rotation", [(0, [3, 0, 0]), (2.5, [-88, 0, 0], SIN)])          # left foot planted in front ...
+    K_(a, "left_shin", "rotation", [(0, [-4, 0, 0]), (2.5, [88, 0, 0], SIN)])
+    K_(a, "right_leg", "rotation", [(0, [3, 0, 0]), (2.5, [-6, 0, 0], SIN)])          # ... right knee on the ground
+    K_(a, "right_shin", "rotation", [(0, [-4, 0, 0]), (2.5, [96, 0, 0], SIN)])
+    K_(a, "left_arm", "rotation", [(0, [0, 0, -8]), (2.5, [-40, 0, -8], SIN), (4.2, [-60, 0, -10]), (5.5, [-125, 0, -12], "easeInQuad")])
+    K_(a, "left_forearm", "rotation", [(0, [-8, 0, 0]), (2.5, [-50, 0, 0], SIN)])
+    K_(a, "right_arm", "rotation", [(0, [0, 0, 8]), (2.5, [6, 0, 10], SIN), (4.2, [-60, 0, 10]), (5.5, [-125, 0, 12], "easeInQuad")])
+    K_(a, "body", "rotation", [(0, [0, 0, 0]), (2.5, [14, 0, 0], SIN)])
+    K_(a, "head", "rotation", [(0, [0, 0, 0]), (2.5, [32, 0, 0], SIN), (5.5, [10, 0, 0])])
+    for name, k, s_ in WINGS:                                   # wings droop, then dissolve
+        K_(a, name, "rotation", [(0, [0, 0, 0]), (3.5, [0, 0, s_ * (30 + k * 3)], SIN)])
+        K_(a, name, "scale", [(0, [1, 1, 1]), (5.8 + k * 0.15, [1, 1, 1]), (7.8, [0, 0, 0], "easeInCubic")])
+    fade(a, "head", 6.2, 8.2)
+    for sd in ("left", "right"):
+        fade(a, f"{sd}_arm", 6.4, 8.6); fade(a, f"{sd}_leg", 7.6, 9.8)
+    fade(a, "body", 7.0, 9.6); fade(a, "robe", 6.8, 9.0)
+else:
+    # ---- PHASE-2 animations
+    scaled_copy("animation.boss.spawn", "animation.boss.transform", 8.0 / 6.0, "hold_on_last_frame")
+    for bn in ("left_arm_circle", "right_arm_circle", "left_forearm_circle", "right_forearm_circle"):
+        K_(anims["animation.boss.transform"], bn, "scale", [(0, [0, 0, 0]), (4.5, [0, 0, 0]), (7.4, [1, 1, 1], "easeOutBack"), (8, [1, 1, 1])])
+
+    # THE WORLD IS END (14 s): lifts the Minecraft world between his hands, crushes it at 10.0 s (= server tick 200)
+    a = new("animation.boss.world_end", 14.0, False); hold_floor(a)
+    IN = {"left": 1.0, "right": -1.0}
+    for sd in ("left", "right"):
+        K_(a, f"{sd}_arm", "rotation", [(0, [0, 0, OUT[sd] * 8]), (2.5, [-75, 0, IN[sd] * 12], "easeOutCubic"), (8.0, [-75, 0, IN[sd] * 12]),
+                                        (10.0, [-78, 0, IN[sd] * 26], "easeInQuad"), (10.25, [-30, 0, OUT[sd] * 95], "easeOutBack"),
+                                        (12.0, [-20, 0, OUT[sd] * 70], SIN), (14, [0, 0, OUT[sd] * 8], SIN)])
+        K_(a, f"{sd}_forearm", "rotation", [(0, [-8, 0, 0]), (2.5, [-12, 0, 0]), (10.0, [-22, 0, 0]), (10.25, [0, 0, 0]), (14, [-8, 0, 0], SIN)])
+        K_(a, f"{sd}_hand", "rotation", [(0, [0, 0, 0]), (2.5, [-20, 0, 0]), (10.0, [-48, 0, 0]), (10.25, [0, 0, 0]), (14, [0, 0, 0])])
+    K_(a, "held_world", "scale", [(0, [0, 0, 0]), (1.5, [0.02, 0.02, 0.02]), (5.0, [1, 1, 1], "easeOutBack"), (8.0, [1, 1, 1]),
+                                  (10.0, [0.72, 0.72, 0.72], "easeInQuad"), (10.2, [1.7, 1.7, 1.7], "easeOutQuad"), (10.4, [0, 0, 0], "easeInCubic"), (14, [0, 0, 0])])
+    K_(a, "held_world", "rotation", [(0, [0, 0, 0]), (10, [0, 720, 0])])
+    jr = random.Random(5)
+    pos = [(0, [0, -8, 0]), (5.0, [0, 2, 0], "easeOutCubic"), (8.0, [0, 2, 0])]
+    t = 8.1
+    while t < 10.0:
+        pos.append((t, [jr.uniform(-1.4, 1.4), 2 + jr.uniform(-1.2, 1.2), jr.uniform(-1.4, 1.4)])); t += 0.1
+    pos.append((10.0, [0, 2, 0]))
+    K_(a, "held_world", "position", pos)
+    K_(a, "body", "rotation", [(0, [0, 0, 0]), (5, [8, 0, 0], SIN), (10, [14, 0, 0]), (10.25, [-14, 0, 0], "easeOutBack"), (14, [0, 0, 0], SIN)])
+    K_(a, "head", "rotation", [(0, [0, 0, 0]), (4, [18, 0, 0], SIN), (10, [24, 0, 0]), (10.25, [-30, 0, 0], "easeOutBack"), (14, [0, 0, 0], SIN)])
+    K_(a, "root", "position", [(0, [0, 0, 0]), (5, [0, 6, 0], SIN), (10, [0, 6, 0]), (10.25, [0, 4, 0]), (14, [0, 0, 0], SIN)])
+    for name, k, s_ in WINGS:
+        K_(a, name, "rotation", [(0, [0, 0, 0]), (5, [0, 0, s_ * -(20 + k * 2)], SIN), (10, [0, 0, s_ * -(30 + k * 2)]),
+                                 (10.25, [0, 0, s_ * -(60 + k * 3)], "easeOutBack"), (14, [0, 0, 0], SIN)])
+    K_(a, "back_ring_outer", "rotation", [(0, [0, 0, 0]), (14, [0, 0, 1440], "easeInOutQuad")])
+    K_(a, "back_ring_inner", "rotation", [(0, [0, 0, 0]), (14, [0, 0, -1440], "easeInOutQuad")])
+    K_(a, "back_magic_disc", "rotation", [(0, [0, 0, 0]), (14, [0, 0, 720], "easeInOutQuad")])
+    K_(a, "sky_magic_circle", "rotation", [(0, [0, 0, 0]), (14, [0, 360, 0], "easeInOutQuad")])
+    K_(a, "sky_magic_circle", "scale", [(0, [1, 1, 1]), (8, [1.3, 1, 1.3], SIN), (10.25, [1.8, 1, 1.8]), (14, [1, 1, 1], SIN)])
+
+    # FINAL DEATH (12 s, hold): staggers, panics, rings shatter, dissolves into white sparks
+    a = new("animation.boss.final_death", 12.0, "hold_on_last_frame")
+    shatter_rings(a, 1.0, 1.5, 4.6)
+    floor_circle(a, 1.6, 11.2, 12.0)
+    K_(a, "back_magic_disc", "scale", [(0, [1, 1, 1]), (1.0, [1.15, 1.15, 1.15], SIN), (3.2, [0, 0, 0], "easeInCubic")])
+    K_(a, "sky_magic_circle", "scale", [(0, [1, 1, 1]), (4.0, [1, 1, 1]), (6.0, [0, 0, 0], "easeInCubic")])
+    K_(a, "root", "rotation", [(0, [0, 0, 0]), (1.5, [-4, 0, 3]), (3, [-10, 0, -3]), (5, [-18, 0, 2], SIN), (12, [-20, 0, 0])])
+    K_(a, "root", "position", [(0, [0, 0, 0]), (5, [0, 10, 0], SIN), (12, [0, 22, 0], "easeInSine")])
+    K_(a, "head", "rotation", [(0, [0, 0, 0]), (2, [-28, 0, 0], SIN)])
+    K_(a, "body", "rotation", [(0, [0, 0, 0]), (3, [-10, 0, 0], SIN)])
+    tr = random.Random(11)
+    for sd in ("left", "right"):
+        fr = [(0, [0, 0, OUT[sd] * 8])]
+        t = 0.25
+        while t < 5.0:
+            fr.append((t, [-20 + tr.uniform(-8, 8), 0, OUT[sd] * (60 + tr.uniform(-18, 18))])); t += 0.25
+        K_(a, f"{sd}_arm", "rotation", fr)
+        fade(a, f"{sd}_arm", 7.5, 10.0); fade(a, f"{sd}_leg", 9.0, 11.8)
+    flap(a, 6.0, 0.6, 16, base=-10)
+    for name, k, s_ in WINGS:
+        K_(a, name, "scale", [(0, [1, 1, 1]), (6.0 + k * 0.15, [1, 1, 1]), (8.0, [0, 0, 0], "easeInCubic")])
+    fade(a, "head", 7.0, 9.5); fade(a, "body", 8.0, 11.4); fade(a, "robe", 8.0, 10.5)
+    for bn in ("left_arm_circle", "right_arm_circle", "left_forearm_circle", "right_forearm_circle"):
+        K_(a, bn, "scale", [(0, [1, 1, 1]), (6.0, [1, 1, 1]), (8.5, [0, 0, 0], "easeInCubic")])
+
+    # ---- three new phase-2 powers
+    def wings_pose(a, t_in, t_hold, t_out, amp, extra=2):
+        for name, k, s_ in WINGS:
+            K_(a, name, "rotation", [(0, [0, 0, 0]), (t_in, [0, 0, s_ * -(amp + k * extra)], SIN), (t_hold, [0, 0, s_ * -(amp + k * extra)]), (t_out, [0, 0, 0], SIN)])
+    def spin_all(a, L, turns_out=6, turns_in=-6, turns_disc=3):
+        K_(a, "back_ring_outer", "rotation", [(0, [0, 0, 0]), (L, [0, 0, 360 * turns_out], "easeInOutQuad")])
+        K_(a, "back_ring_inner", "rotation", [(0, [0, 0, 0]), (L, [0, 0, 360 * turns_in], "easeInOutQuad")])
+        K_(a, "back_magic_disc", "rotation", [(0, [0, 0, 0]), (L, [0, 0, 360 * turns_disc], "easeInOutQuad")])
+        K_(a, "sky_magic_circle", "rotation", [(0, [0, 0, 0]), (L, [0, 360 * turns_disc, 0], "easeInOutQuad")])
+
+    # 1) summon the celestial dragon (20 s): arms to the sky while the rift opens and the dragon flies
+    a = new("animation.boss.summon_dragon", 20.0, "hold_on_last_frame"); hold_floor(a)
+    for sd in ("left", "right"):
+        K_(a, f"{sd}_arm", "rotation", [(0, [0, 0, OUT[sd] * 8]), (2.0, [-10, 0, OUT[sd] * 150], "easeOutCubic"), (16.0, [-10, 0, OUT[sd] * 150]), (19.0, [0, 0, OUT[sd] * 8], SIN), (20, [0, 0, OUT[sd] * 8])])
+        K_(a, f"{sd}_forearm", "rotation", [(0, [-8, 0, 0]), (2.0, [0, 0, 0]), (16.0, [0, 0, 0]), (19.0, [-8, 0, 0], SIN)])
+        K_(a, f"{sd}_hand", "rotation", [(0, [0, 0, 0]), (2.0, [-30, 0, 0]), (16.0, [-30, 0, 0]), (19.0, [0, 0, 0], SIN)])
+    K_(a, "body", "rotation", [(0, [0, 0, 0]), (2.0, [-10, 0, 0], SIN), (16.0, [-10, 0, 0]), (19.0, [0, 0, 0], SIN)])
+    K_(a, "head", "rotation", [(0, [0, 0, 0]), (2.0, [-32, 0, 0], SIN), (16.0, [-32, 0, 0]), (19.0, [0, 0, 0], SIN)])
+    K_(a, "root", "position", [(0, [0, 0, 0]), (3.0, [0, 5, 0], SIN), (16.0, [0, 5, 0]), (19.0, [0, 0, 0], SIN)])
+    wings_pose(a, 3.0, 16.0, 19.0, 36)
+    spin_all(a, 20.0, 5, -5, 2)
+    K_(a, "sky_magic_circle", "scale", [(0, [1, 1, 1]), (3.0, [1.4, 1, 1.4], SIN), (16.0, [1.4, 1, 1.4]), (19.0, [1, 1, 1], SIN)])
+
+    # 2) air punch (7 s): the fist lands at 2.0 s (= server tick 40)
+    a = new("animation.boss.air_punch", 7.0, "hold_on_last_frame"); hold_floor(a)
+    K_(a, "right_arm", "rotation", [(0, [0, 0, 8]), (1.7, [55, 0, 18], "easeOutCubic"), (1.8, [55, 0, 18]), (2.0, [-95, 0, 2], "easeInQuad"), (3.2, [-95, 0, 2]), (5.0, [-20, 0, 8], SIN), (7, [0, 0, 8], SIN)])
+    K_(a, "right_forearm", "rotation", [(0, [-8, 0, 0]), (1.7, [-95, 0, 0]), (2.0, [0, 0, 0], "easeInQuad"), (3.2, [0, 0, 0]), (5.0, [-8, 0, 0], SIN)])
+    K_(a, "right_hand", "rotation", [(0, [0, 0, 0]), (1.7, [-40, 0, 0]), (2.0, [-10, 0, 0]), (5.0, [0, 0, 0])])
+    K_(a, "left_arm", "rotation", [(0, [0, 0, -8]), (1.7, [-60, 0, -20], SIN), (3.5, [-60, 0, -20]), (5.5, [0, 0, -8], SIN)])
+    K_(a, "left_forearm", "rotation", [(0, [-8, 0, 0]), (1.7, [-80, 0, 0], SIN), (3.5, [-80, 0, 0]), (5.5, [-8, 0, 0], SIN)])
+    K_(a, "body", "rotation", [(0, [0, 0, 0]), (1.7, [2, -28, 0], "easeOutCubic"), (2.0, [8, 24, 0], "easeInQuad"), (3.2, [8, 24, 0]), (5.0, [0, 0, 0], SIN)])
+    K_(a, "head", "rotation", [(0, [0, 0, 0]), (1.7, [4, -20, 0]), (2.0, [10, 20, 0], "easeInQuad"), (5.0, [0, 0, 0], SIN)])
+    K_(a, "root", "position", [(0, [0, 0, 0]), (1.7, [0, 0, 4]), (2.0, [0, 0, -10], "easeInQuad"), (3.2, [0, 0, -10]), (5.0, [0, 0, 0], SIN)])
+    K_(a, "left_leg", "rotation", [(0, [3, 0, 0]), (1.7, [-14, 0, 0], SIN), (3.2, [-14, 0, 0]), (5.0, [3, 0, 0], SIN)])
+    K_(a, "right_leg", "rotation", [(0, [3, 0, 0]), (1.7, [12, 0, 0], SIN), (3.2, [12, 0, 0]), (5.0, [3, 0, 0], SIN)])
+    for name, k, s_ in WINGS:
+        K_(a, name, "rotation", [(0, [0, 0, 0]), (1.7, [0, 0, s_ * (10 + k)], SIN), (2.0, [0, 0, s_ * -(50 + k * 3)], "easeOutBack"), (3.2, [0, 0, s_ * -(50 + k * 3)]), (5.0, [0, 0, 0], SIN)])
+    spin_all(a, 7.0, 3, -3, 1)
+
+    # 3) cosmos (28 s): creates a world, a black hole and universes, then throws them at Minecraft
+    a = new("animation.boss.cosmos", 28.0, "hold_on_last_frame"); hold_floor(a)
+    IN = {"left": 1.0, "right": -1.0}
+    for sd in ("left", "right"):
+        fr = [(0, [0, 0, OUT[sd] * 8]), (2.5, [-70, 0, IN[sd] * 14], "easeOutCubic")]
+        t = 3.25
+        while t < 9.0:
+            fr.append((t, [-70 + (12 if int(t / 0.75) % 2 else -12), 0, IN[sd] * (14 + (10 if int(t / 0.75) % 2 else -4))], SIN)); t += 0.75
+        t0 = 9.0 if sd == "right" else 9.6
+        while t0 < 23.5:
+            fr += [(t0, [-25, 0, IN[sd] * 10], SIN), (t0 + 0.2, [-112, 0, IN[sd] * 4], "easeInQuad"), (t0 + 0.7, [-70, 0, IN[sd] * 14], SIN)]
+            t0 += 1.2
+        fr.sort(key=lambda f: f[0])
+        clean = []
+        for f in fr:
+            if not clean or f[0] > clean[-1][0] + 1e-6: clean.append(f)
+        clean += [(25.0, [-20, 0, OUT[sd] * 20], SIN), (28.0, [0, 0, OUT[sd] * 8], SIN)]
+        K_(a, f"{sd}_arm", "rotation", clean)
+        K_(a, f"{sd}_forearm", "rotation", [(0, [-8, 0, 0]), (2.5, [-25, 0, 0]), (9.0, [-25, 0, 0]), (24.0, [-25, 0, 0]), (28, [-8, 0, 0], SIN)])
+        K_(a, f"{sd}_hand", "rotation", [(0, [0, 0, 0]), (2.5, [-35, 0, 0]), (24.0, [-35, 0, 0]), (28, [0, 0, 0], SIN)])
+    twist = [(0, [0, 0, 0]), (3.0, [0, 0, 0])]
+    for i, t in enumerate([9.2 + 0.6 * j for j in range(25)]): twist.append((t, [4, 14 if i % 2 else -14, 0], SIN))
+    twist.append((28, [0, 0, 0], SIN)); K_(a, "body", "rotation", twist)
+    K_(a, "head", "rotation", [(0, [0, 0, 0]), (3.0, [-14, 0, 0], SIN), (24.0, [-14, 0, 0]), (28, [0, 0, 0], SIN)])
+    K_(a, "root", "position", [(0, [0, 0, 0]), (4.0, [0, 8, 0], SIN), (24.0, [0, 8, 0]), (27, [0, 0, 0], SIN)])
+    wings_pose(a, 4.0, 24.0, 27.0, 42)
+    spin_all(a, 28.0, 8, -8, 4)
+    K_(a, "sky_magic_circle", "scale", [(0, [1, 1, 1]), (4.0, [1.5, 1, 1.5], SIN), (24.0, [1.5, 1, 1.5]), (27.0, [1, 1, 1], SIN)])
+
+    # 4) ETERNAL HEAVEN domain (36 s hold): arms spread wide, palms up, the dome opens around him
+    a = new("animation.boss.domain", 36.0, "hold_on_last_frame"); hold_floor(a)
+    for sd in ("left", "right"):
+        sway = [(0, [0, 0, OUT[sd] * 8]), (2.5, [-5, 0, OUT[sd] * 115], "easeOutCubic")]
+        t = 5.5
+        while t < 33.0:
+            sway.append((t, [-5 + (6 if int(t / 3) % 2 else -2), 0, OUT[sd] * (115 + (8 if int(t / 3) % 2 else -6))], SIN)); t += 3.0
+        sway += [(33.0, [-5, 0, OUT[sd] * 115]), (36.0, [0, 0, OUT[sd] * 8], SIN)]
+        K_(a, f"{sd}_arm", "rotation", sway)
+        K_(a, f"{sd}_forearm", "rotation", [(0, [-8, 0, 0]), (2.5, [0, 0, 0]), (33, [0, 0, 0]), (36, [-8, 0, 0], SIN)])
+        K_(a, f"{sd}_hand", "rotation", [(0, [0, 0, 0]), (2.5, [-50, 0, 0]), (33, [-50, 0, 0]), (36, [0, 0, 0], SIN)])
+    K_(a, "body", "rotation", [(0, [0, 0, 0]), (3, [-12, 0, 0], SIN), (33, [-12, 0, 0]), (36, [0, 0, 0], SIN)])
+    K_(a, "head", "rotation", [(0, [0, 0, 0]), (3, [-36, 0, 0], SIN), (33, [-36, 0, 0]), (36, [0, 0, 0], SIN)])
+    K_(a, "root", "position", [(0, [0, 0, 0]), (4, [0, 10, 0], SIN), (7, [0, 12, 0], SIN), (10, [0, 10, 0], SIN), (33, [0, 10, 0]), (36, [0, 0, 0], SIN)])
+    wings_pose(a, 4.0, 33.0, 36.0, 46, 1)
+    spin_all(a, 36.0, 4, -4, 2)
+    K_(a, "sky_magic_circle", "scale", [(0, [1, 1, 1]), (4.0, [1.6, 1, 1.6], SIN), (33.0, [1.6, 1, 1.6]), (36.0, [1, 1, 1], SIN)])
+
+    # when the domain breaks he is shaken, not hurt (5 s hold)
+    a = new("animation.boss.domain_break", 5.0, "hold_on_last_frame"); hold_floor(a)
+    K_(a, "body", "rotation", [(0, [0, 0, 0]), (1.0, [18, 0, 0], "easeOutCubic"), (5, [10, 0, 0], SIN)])
+    K_(a, "head", "rotation", [(0, [0, 0, 0]), (1.0, [34, 0, 0], "easeOutCubic"), (5, [20, 0, 0], SIN)])
+    for sd in ("left", "right"):
+        K_(a, f"{sd}_arm", "rotation", [(0, [0, 0, OUT[sd] * 115]), (1.2, [-10, 0, OUT[sd] * 24], "easeOutCubic"), (5, [0, 0, OUT[sd] * 12], SIN)])
+    for name, k, s_ in WINGS:
+        K_(a, name, "rotation", [(0, [0, 0, s_ * -(46 + k)]), (1.5, [0, 0, s_ * (24 + k * 2)], "easeOutCubic"), (5, [0, 0, s_ * (10 + k)], SIN)])
+
+    import copy
+    anims["animation.boss.death"] = copy.deepcopy(anims["animation.boss.final_death"])
+
+    # spinning arm circles in every phase-2 animation, held world hidden unless it is used
+    CIRCLES = ("left_arm_circle", "right_arm_circle", "left_forearm_circle", "right_forearm_circle")
+    for an, d in anims.items():
+        length = d["animation_length"]
+        turns = max(1, round(length / 4))
+        for i, bn in enumerate(CIRCLES):
+            if "rotation" not in d["bones"].get(bn, {}):
+                K_(d, bn, "rotation", [(0, [0, 0, 0]), (length, [0, 360 * turns * (1 if i % 2 == 0 else -1), 0])])
+        if "held_world" not in d["bones"]:
+            K_(d, "held_world", "scale", [(0, [0, 0, 0])])
 
 os.makedirs(os.path.join(ASSETS, "animations"), exist_ok=True)
-with open(os.path.join(ASSETS, "animations/boss.animation.json"), "w") as f:
+with open(os.path.join(ASSETS, f"animations/boss{SUF}.animation.json"), "w") as f:
     json.dump({"format_version": "1.8.0", "animations": anims}, f, separators=(",", ":"))
 
 # ------------------------------------------------------------------ textures (placeholders)
@@ -474,6 +680,18 @@ def fbm(w, h, rng):
 def lerp(c1, c2, t):
     return np.array(c1, np.float32)[None, None, :] * (1 - t[..., None]) + np.array(c2, np.float32)[None, None, :] * t[..., None]
 
+PAL = {
+    "skin":  ((242, 242, 248), (214, 216, 228)) if P2 else ((236, 206, 168), (214, 176, 134)),
+    "cloth": ((252, 252, 255), (226, 228, 240)) if P2 else ((250, 246, 230), (226, 218, 192)),
+    "gold":  ((236, 238, 248), (150, 154, 176)) if P2 else ((250, 220, 120), (170, 122, 40)),
+    "wing":  ((255, 255, 255), (214, 220, 240)) if P2 else ((255, 250, 232), (240, 205, 120)),
+    "ring":  ((26, 26, 36), (8, 8, 12)) if P2 else ((246, 212, 104), (168, 120, 38)),
+}
+TRIM = (40, 40, 56) if P2 else (222, 178, 74)
+HAIR = (252, 252, 255) if P2 else (252, 238, 176)
+DARK = (10, 10, 14) if P2 else (52, 42, 36)
+GROOVE = (200, 180, 255) if P2 else (255, 240, 170)
+
 def paint(mat, w, h, seed):
     rng = np.random.default_rng(seed)
     n = fbm(w, h, rng)
@@ -482,35 +700,42 @@ def paint(mat, w, h, seed):
     rgba = np.zeros((h, w, 4), np.float32)
     rgba[..., 3] = 255
     glow = np.zeros((h, w, 4), np.float32)
+    noise = ((n - .5) * 28)[..., None]
+    if mat == "clear":
+        return np.zeros((h, w, 4), np.uint8), np.zeros((h, w, 4), np.uint8)
     if mat == "skin":
-        rgb = lerp((236, 206, 168), (214, 176, 134), ty) + ((n - .5) * 28)[..., None]
+        rgb = lerp(*PAL["skin"], ty) + noise
     elif mat == "cloth":
         weave = (((xx // 2 + yy // 2) % 2) * 6)[..., None]
-        rgb = lerp((250, 246, 230), (226, 218, 192), ty) + ((n - .5) * 22)[..., None] - weave
+        rgb = lerp(*PAL["cloth"], ty) + noise * .8 - weave
         edge = np.minimum(np.minimum(xx, w - 1 - xx), np.minimum(yy, h - 1 - yy)) < max(2, min(w, h) * .06)
-        rgb[edge] = (222, 178, 74)
+        rgb[edge] = TRIM
     elif mat == "gold":
-        rgb = lerp((250, 220, 120), (170, 122, 40), ty) + ((n - .5) * 36)[..., None]
-        rgb += (np.sin(xx * .35) * 6)[..., None]
+        rgb = lerp(*PAL["gold"], ty) + noise * 1.3 + (np.sin(xx * .35) * 6)[..., None]
     elif mat == "wing":
-        rgb = lerp((255, 250, 232), (240, 205, 120), ty) + ((n - .5) * 24)[..., None] + (np.sin(xx * 1.3) * 6)[..., None]
+        rgb = lerp(*PAL["wing"], ty) + noise * .9 + (np.sin(xx * 1.3) * 6)[..., None]
     elif mat == "hair":
-        rgb = np.array((252, 238, 176), np.float32)[None, None, :] + ((n - .5) * 30)[..., None] + (np.sin(xx * .8) * 10)[..., None]
+        rgb = np.array(HAIR, np.float32)[None, None, :] + noise + (np.sin(xx * .8) * 10)[..., None]
     elif mat == "dark":
-        rgb = np.array((52, 42, 36), np.float32)[None, None, :] + ((n - .5) * 16)[..., None]
+        rgb = np.array(DARK, np.float32)[None, None, :] + noise * .5
     elif mat == "eye":
         rgb = np.full((h, w, 3), 255, np.float32)
         glow[..., :3] = 255; glow[..., 3] = 255
+    elif mat in ("stone", "dirt", "grass", "log", "leaf", "water", "cloud"):
+        base = {"stone": (125, 125, 130), "dirt": (121, 85, 58), "grass": (96, 160, 62), "log": (102, 78, 48),
+                "leaf": (52, 128, 44), "water": (50, 100, 220), "cloud": (250, 250, 252)}[mat]
+        blocky = np.kron(rng.random((max(1, h // 6 + 1), max(1, w // 6 + 1))), np.ones((6, 6)))[:h, :w]
+        rgb = np.array(base, np.float32)[None, None, :] + ((blocky - .5) * 40)[..., None]
     elif mat == "ring":
-        rgb = lerp((246, 212, 104), (168, 120, 38), ty) + ((n - .5) * 34)[..., None]
+        rgb = lerp(*PAL["ring"], ty) + noise * (.5 if P2 else 1.2)
         im = Image.fromarray(np.clip(rgb, 0, 255).astype("uint8")).convert("RGBA")
         gl = Image.new("RGBA", (w, h), (0, 0, 0, 0))
         d, g = ImageDraw.Draw(im), ImageDraw.Draw(gl)
-        g.rectangle([0, int(h * .42), w, int(h * .58)], fill=(255, 226, 120, 230))      # glowing groove
-        d.rectangle([0, int(h * .42), w, int(h * .58)], fill=(255, 240, 170, 255))
-        for _ in range(max(3, w // 14)):                                                  # engraved runes
+        g.rectangle([0, int(h * .42), w, int(h * .58)], fill=GROOVE + (230,))      # glowing groove (colour comes from the base texture)
+        d.rectangle([0, int(h * .42), w, int(h * .58)], fill=GROOVE + (255,))
+        for _ in range(max(3, w // 14)):                                            # engraved runes
             x = random.randint(0, max(1, w - 3)); yv = random.choice((int(h * .15), int(h * .75)))
-            d.line([x, yv, x + random.randint(2, 6), yv + random.randint(-4, 4)], fill=(120, 80, 20, 255), width=max(1, h // 30))
+            d.line([x, yv, x + random.randint(2, 6), yv + random.randint(-4, 4)], fill=(120, 80, 20, 255) if not P2 else (150, 130, 220, 255), width=max(1, h // 30))
         return np.asarray(im, np.uint8), np.asarray(gl, np.uint8)
     else:
         rgb = np.full((h, w, 3), 128, np.float32)
@@ -518,42 +743,58 @@ def paint(mat, w, h, seed):
     return np.clip(rgba, 0, 255).astype("uint8"), np.clip(glow, 0, 255).astype("uint8")
 
 def circle_img():
+    """12-fold symmetric magic circle. Hard (aliased) alpha only: the entity render type is 'cutout', which cannot blend."""
     S = CIRCLE_PX * 2
-    im = Image.new("RGBA", (S, S), (0, 0, 0, 0)); gl = Image.new("RGBA", (S, S), (0, 0, 0, 0))
     c = S // 2
-    gold, bright = (255, 208, 70, 255), (255, 240, 160, 255)
-    def both(fn):
-        fn(ImageDraw.Draw(im), gold); fn(ImageDraw.Draw(gl), bright)
-    def circ(r, wd):
-        both(lambda d, col: d.ellipse([c - r, c - r, c + r, c + r], outline=col, width=wd))
+    shapes = []
     def pt(r, a): return (c + r * math.sin(a), c - r * math.cos(a))
-    ImageDraw.Draw(im).ellipse([c - 1480, c - 1480, c + 1480, c + 1480], fill=(255, 200, 60, 34))
+    def E(r, wd): shapes.append(("e", [c - r, c - r, c + r, c + r], wd))
+    def L(p, q, wd): shapes.append(("l", [*p, *q], wd))
+    def O(p, rad, wd): shapes.append(("e", [p[0] - rad, p[1] - rad, p[0] + rad, p[1] + rad], wd))
     for r, wd in ((1500, 26), (1440, 8), (1380, 14), (1140, 8), (1100, 20), (780, 12), (560, 10), (300, 14)):
-        circ(r, wd)
-    for k in range(12):                                   # 12 identical runes -> 12-fold symmetry
+        E(r, wd)
+    for k in range(12):
         a = math.radians(k * 30)
-        def rune(d, col, a=a):
-            for r0, r1, off in ((1180, 1340, 0), (1220, 1300, 26), (1220, 1300, -26)):
-                pa = (pt(r0, a + math.radians(off / 10)), pt(r1, a + math.radians(off / 10)))
-                d.line([*pa[0], *pa[1]], fill=col, width=14)
-            d.ellipse([*(v - 22 for v in pt(1260, a)), *(v + 22 for v in pt(1260, a))], outline=col, width=8)
-        both(rune)
-    pts = [pt(1100, math.radians(k * 30)) for k in range(12)]
-    def star(d, col):
-        for k in range(12):
-            d.line([*pts[k], *pts[(k + 5) % 12]], fill=col, width=10)
-        d.polygon(pts, outline=col)
-    both(star)
-    def inner(d, col):
-        for k in range(12):
-            a = math.radians(k * 30 + 15)
-            d.line([*pt(300, a), *pt(780, a)], fill=col, width=8)
-            x, y = pt(540, math.radians(k * 30))
-            d.ellipse([x - 40, y - 40, x + 40, y + 40], outline=col, width=8)
-        d.ellipse([c - 120, c - 70, c + 120, c + 70], outline=col, width=12)
-        d.ellipse([c - 36, c - 36, c + 36, c + 36], fill=col)
-    both(inner)
-    return im.resize((CIRCLE_PX, CIRCLE_PX), Image.LANCZOS), gl.resize((CIRCLE_PX, CIRCLE_PX), Image.LANCZOS)
+        for r0, r1, off in ((1180, 1340, 0), (1220, 1300, 26), (1220, 1300, -26)):
+            L(pt(r0, a + math.radians(off / 10)), pt(r1, a + math.radians(off / 10)), 14)
+        O(pt(1260, a), 22, 8)
+        L(pt(300, a + math.radians(15)), pt(780, a + math.radians(15)), 8)
+        O(pt(540, a), 40, 8)
+        p1, p2 = pt(1100, a), pt(1100, a + math.radians(150))
+        L(p1, p2, 10)                                       # {12/5} star
+        L(pt(1100, a), pt(1100, a + math.radians(30)), 10)  # 12-gon
+    shapes.append(("e", [c - 120, c - 70, c + 120, c + 70], 12))
+    shapes.append(("f", [c - 36, c - 36, c + 36, c + 36], 0))
+
+    def render(im, col, scale):
+        d = ImageDraw.Draw(im)
+        for kind, a, wd in shapes:
+            w = max(2, int(wd * scale))
+            if kind == "e": d.ellipse(a, outline=col, width=w)
+            elif kind == "l": d.line(a, fill=col, width=w)
+            else: d.ellipse(a, fill=col)
+
+    im = Image.new("RGBA", (S, S), (0, 0, 0, 0)); gl = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    if P2:
+        ImageDraw.Draw(im).ellipse([c - 1510, c - 1510, c + 1510, c + 1510], fill=(4, 4, 8, 255))   # solid black disc
+        render(im, (170, 150, 255, 255), 1.0)               # violet-white rim lines ...
+        render(im, (4, 4, 8, 255), 0.55)                    # ... with a black core, so the circle reads as black with glowing edges
+        render(gl, (210, 190, 255, 255), 1.0)
+        ImageDraw.Draw(gl).ellipse([c - 1480, c - 1480, c + 1480, c + 1480], fill=(0, 0, 0, 0))
+        render(gl, (210, 190, 255, 255), 1.0)
+    else:
+        render(im, (255, 208, 70, 255), 1.0)
+        render(gl, (255, 240, 160, 255), 1.0)
+    out = []
+    for img in (im, gl):
+        img = img.resize((CIRCLE_PX, CIRCLE_PX), Image.LANCZOS)
+        arr = np.asarray(img).copy()
+        solid = arr[..., 3] > 96                              # binarise alpha: no semi-transparent edge pixels
+        arr[..., 3] = np.where(solid, 255, 0)
+        colour = np.array((170, 150, 255) if P2 else (255, 208, 70), np.uint8)
+        arr[~solid, :3] = colour                               # colour-bleed: transparent texels never darken an edge
+        out.append(Image.fromarray(arr, "RGBA"))
+    return out[0], out[1]
 
 tex = Image.new("RGBA", (ATLAS, ATLAS), (0, 0, 0, 0)); glow = Image.new("RGBA", (ATLAS, ATLAS), (0, 0, 0, 0))
 ci, cg = circle_img(); tex.paste(ci, (0, 0)); glow.paste(cg, (0, 0))
@@ -563,31 +804,6 @@ for i, (x, y, w, h, mat) in enumerate(pk.rects):
     if g.any():
         glow.paste(Image.fromarray(g, "RGBA"), (x, y))
 os.makedirs(os.path.join(ASSETS, "textures/entity"), exist_ok=True)
-tex.save(os.path.join(ASSETS, "textures/entity/boss.png"))
-glow.save(os.path.join(ASSETS, "textures/entity/boss_glowmask.png"))
-
-# ------------------------------------------------------------------ quick front-view preview (debug)
-def preview(path):
-    S, sc = 900, 7.0
-    im = Image.new("RGB", (S, S), (24, 20, 30)); d = ImageDraw.Draw(im)
-    def P(x, y): return (S / 2 + x * sc * 0.55, S - 20 - y * sc * 0.55 + 0)
-    cols = {"skin": (230, 200, 160), "cloth": (240, 235, 215), "gold": (230, 180, 60), "ring": (255, 215, 90), "hair": (250, 235, 170),
-            "eye": (255, 255, 255), "dark": (60, 50, 45), "circle": (255, 210, 80)}
-    items = []
-    for b in bones.values():
-        for c in b["cubes"]:
-            items.append(c)
-    items.sort(key=lambda c: -(c["origin"][2] + c["size"][2] / 2))      # back first
-    for c in items:
-        o, s = c["origin"], c["size"]
-        pts = [(o[0], o[1]), (o[0] + s[0], o[1]), (o[0] + s[0], o[1] + s[1]), (o[0], o[1] + s[1])]
-        if "rotation" in c:
-            pv, ang = c["pivot"], -math.radians(c["rotation"][2])        # file-space angle = -value
-            pts = [(pv[0] + (x - pv[0]) * math.cos(ang) - (y - pv[1]) * math.sin(ang), pv[1] + (x - pv[0]) * math.sin(ang) + (y - pv[1]) * math.cos(ang)) for x, y in pts]
-        if c["mat"].startswith("circle"):
-            continue
-        d.polygon([P(x, y) for x, y in pts], fill=cols.get(c["mat"], (200, 200, 200)), outline=(40, 30, 20))
-    im.save(path)
-preview(os.path.join(ROOT, "tools/preview_front.png"))
-print("bones:", len(order), "cubes:", sum(len(b['cubes']) for b in bones.values()))
-print("done")
+tex.save(os.path.join(ASSETS, f"textures/entity/boss{SUF}.png"))
+glow.save(os.path.join(ASSETS, f"textures/entity/boss{SUF}_glowmask.png"))
+print(VARIANT, "bones:", len(order), "cubes:", sum(len(b['cubes']) for b in bones.values()), "density:", K)

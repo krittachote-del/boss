@@ -1,12 +1,15 @@
 package com.example.godboss.skill;
 
 import com.example.godboss.config.GodBossConfig;
+import com.example.godboss.entity.CelestialDragonEntity;
 import com.example.godboss.entity.GodBossEntity;
+import com.example.godboss.entity.SkillFxEntity;
 import com.example.godboss.registry.ModEntities;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.Mth;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.Entity;
@@ -59,8 +62,8 @@ public final class ErasureSkill {
         return victims.size();
     }
 
-    private static boolean isErasable(GodBossEntity boss, Entity e) {
-        if (e == boss || e instanceof GodBossEntity || e.isRemoved()) return false;
+    static boolean isErasable(GodBossEntity boss, Entity e) {
+        if (e == boss || e instanceof GodBossEntity || e instanceof CelestialDragonEntity || e instanceof SkillFxEntity || e.isRemoved()) return false;
         if (e.getType().is(ModEntities.ERASE_IMMUNE)) return false;
         if (e instanceof Player p) {
             return GodBossConfig.ERASE_PLAYERS.get() && !p.isSpectator() && p.isAlive();
@@ -69,20 +72,50 @@ public final class ErasureSkill {
         return GodBossConfig.ERASE_NON_LIVING.get();
     }
 
-    private static void erase(GodBossEntity boss, ServerLevel level, Entity target) {
+    static void erase(GodBossEntity boss, ServerLevel level, Entity target) {
         double x = target.getX(), y = target.getY() + target.getBbHeight() * 0.5, z = target.getZ();
         double w = Math.min(target.getBbWidth(), 12.0) * 0.5, h = Math.min(target.getBbHeight(), 24.0) * 0.5;
-        sendFar(level, ParticleTypes.END_ROD, x, y, z, 30, w, h, w, 0.08);
-        sendFar(level, ParticleTypes.ENCHANT, x, y, z, 40, w, h, w, 0.6);
+        sendFar(level, ParticleTypes.END_ROD, x, y, z, 6, w, h, w, 0.05);    // tiny puff only: a mass erase must not flood the network
 
         if (target instanceof ServerPlayer player) {
             // A connected player must not be discarded (that desyncs the session), so "erasure" means
             // a kill with a damage source that bypasses creative mode, armour, totems and invulnerability.
-            DamageSource src = level.damageSources().genericKill();
+            DamageSource src = level.damageSources().source(DamageTypes.GENERIC_KILL, boss);
             player.hurt(src, Float.MAX_VALUE);
         } else {
-            target.discard();   // Entity.RemovalReason.DISCARDED - no death, no drops, no events
+            TerminationQueue.enqueue(level, target);   // removed at the end of this level tick (never while iterating)
         }
+    }
+
+    /** Erases everything whose centre is within {@code radius} of the polyline (the dragon's body path). */
+    public static int polyline(GodBossEntity boss, ServerLevel level, List<Vec3> pts, double radius) {
+        if (pts.size() < 2) return 0;
+        double r2 = radius * radius;
+        List<Entity> victims = new ArrayList<>();
+        for (Entity e : level.getAllEntities()) {
+            if (!isErasable(boss, e)) continue;
+            Vec3 p = e.position().add(0.0, e.getBbHeight() * 0.5, 0.0);
+            for (int i = 0; i < pts.size() - 1; i++) {
+                if (distSqrToSegment(p, pts.get(i), pts.get(i + 1)) <= r2) { victims.add(e); break; }
+            }
+        }
+        victims.forEach(e -> erase(boss, level, e));
+        return victims.size();
+    }
+
+    /** Erases every erasable entity in the level (THE WORLD IS END). Blocks and chunks are never touched. */
+    public static int everything(GodBossEntity boss, ServerLevel level) {
+        List<Entity> victims = new ArrayList<>();
+        for (Entity e : level.getAllEntities()) if (isErasable(boss, e)) victims.add(e);
+        victims.forEach(e -> erase(boss, level, e));
+        return victims.size();
+    }
+
+    private static double distSqrToSegment(Vec3 p, Vec3 a, Vec3 b) {
+        Vec3 ab = b.subtract(a);
+        double l2 = ab.lengthSqr();
+        double t = l2 < 1.0E-9 ? 0.0 : Mth.clamp(p.subtract(a).dot(ab) / l2, 0.0, 1.0);
+        return p.distanceToSqr(a.add(ab.scale(t)));
     }
 
     /** Sends a particle burst to every player within 400 blocks (vanilla limits it to 32). */
