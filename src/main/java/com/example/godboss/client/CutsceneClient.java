@@ -20,7 +20,7 @@ import net.minecraftforge.client.gui.overlay.VanillaGuiOverlay;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
-
+import java.util.HashSet;
 import java.util.Set;
 
 /**
@@ -31,11 +31,31 @@ import java.util.Set;
 @Mod.EventBusSubscriber(modid = GodBossMod.MOD_ID, value = Dist.CLIENT)
 public final class CutsceneClient {
     private static final double SEARCH_RANGE = 450.0;
-    private static final Set<NamedGuiOverlay> HIDDEN_IN_CUTSCENE = Set.of(
-            VanillaGuiOverlay.HOTBAR.type(), VanillaGuiOverlay.CROSSHAIR.type(), VanillaGuiOverlay.PLAYER_HEALTH.type(),
-            VanillaGuiOverlay.ARMOR_LEVEL.type(), VanillaGuiOverlay.FOOD_LEVEL.type(), VanillaGuiOverlay.AIR_LEVEL.type(),
-            VanillaGuiOverlay.MOUNT_HEALTH.type(), VanillaGuiOverlay.EXPERIENCE_BAR.type(), VanillaGuiOverlay.JUMP_BAR.type(),
-            VanillaGuiOverlay.ITEM_NAME.type(), VanillaGuiOverlay.POTION_ICONS.type());
+    private static final Set<NamedGuiOverlay> HIDDEN_IN_CUTSCENE = createOverlaySet(
+        VanillaGuiOverlay.HOTBAR,
+        VanillaGuiOverlay.CROSSHAIR,
+        VanillaGuiOverlay.PLAYER_HEALTH,
+        VanillaGuiOverlay.ARMOR_LEVEL,
+        VanillaGuiOverlay.FOOD_LEVEL,
+        VanillaGuiOverlay.AIR_LEVEL,
+        VanillaGuiOverlay.MOUNT_HEALTH,
+        VanillaGuiOverlay.EXPERIENCE_BAR,
+        VanillaGuiOverlay.JUMP_BAR,
+        VanillaGuiOverlay.ITEM_NAME,
+        VanillaGuiOverlay.POTION_ICONS
+);
+
+private static Set<NamedGuiOverlay> createOverlaySet(VanillaGuiOverlay... overlays) {
+    Set<NamedGuiOverlay> result = new HashSet<>();
+
+    for (VanillaGuiOverlay overlay : overlays) {
+        if (overlay != null && overlay.type() != null) {
+            result.add(overlay.type());
+        }
+    }
+
+    return result;
+}
     /** Inside the Eternal Heaven domain every "system" is gone: health, armour, food, XP, items... */
     private static final Set<NamedGuiOverlay> HIDDEN_IN_DOMAIN = HIDDEN_IN_CUTSCENE;
 
