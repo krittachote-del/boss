@@ -5,6 +5,7 @@ import com.example.godboss.entity.CelestialDragonEntity;
 import com.example.godboss.entity.GodBossEntity;
 import com.example.godboss.entity.SkillFxEntity;
 import net.minecraft.client.Minecraft;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
@@ -15,12 +16,11 @@ import net.minecraftforge.client.event.InputEvent;
 import net.minecraftforge.client.event.MovementInputUpdateEvent;
 import net.minecraftforge.client.event.RenderGuiOverlayEvent;
 import net.minecraftforge.client.event.ViewportEvent;
-import net.minecraftforge.client.gui.overlay.NamedGuiOverlay;
 import net.minecraftforge.client.gui.overlay.VanillaGuiOverlay;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
-import java.util.HashSet;
+
 import java.util.Set;
 
 /**
@@ -31,33 +31,17 @@ import java.util.Set;
 @Mod.EventBusSubscriber(modid = GodBossMod.MOD_ID, value = Dist.CLIENT)
 public final class CutsceneClient {
     private static final double SEARCH_RANGE = 450.0;
-    private static final Set<NamedGuiOverlay> HIDDEN_IN_CUTSCENE = createOverlaySet(
-        VanillaGuiOverlay.HOTBAR,
-        VanillaGuiOverlay.CROSSHAIR,
-        VanillaGuiOverlay.PLAYER_HEALTH,
-        VanillaGuiOverlay.ARMOR_LEVEL,
-        VanillaGuiOverlay.FOOD_LEVEL,
-        VanillaGuiOverlay.AIR_LEVEL,
-        VanillaGuiOverlay.MOUNT_HEALTH,
-        VanillaGuiOverlay.EXPERIENCE_BAR,
-        VanillaGuiOverlay.JUMP_BAR,
-        VanillaGuiOverlay.ITEM_NAME,
-        VanillaGuiOverlay.POTION_ICONS
-);
-
-private static Set<NamedGuiOverlay> createOverlaySet(VanillaGuiOverlay... overlays) {
-    Set<NamedGuiOverlay> result = new HashSet<>();
-
-    for (VanillaGuiOverlay overlay : overlays) {
-        if (overlay != null && overlay.type() != null) {
-            result.add(overlay.type());
-        }
-    }
-
-    return result;
-}
+    /**
+     * Overlays are compared by id. VanillaGuiOverlay#type() is still null while this class is being loaded
+     * (Forge registers the overlays later), and Set.of(null) crashed the whole mod at startup.
+     */
+    private static final Set<ResourceLocation> HIDDEN_IN_CUTSCENE = Set.of(
+            VanillaGuiOverlay.HOTBAR.id(), VanillaGuiOverlay.CROSSHAIR.id(), VanillaGuiOverlay.PLAYER_HEALTH.id(),
+            VanillaGuiOverlay.ARMOR_LEVEL.id(), VanillaGuiOverlay.FOOD_LEVEL.id(), VanillaGuiOverlay.AIR_LEVEL.id(),
+            VanillaGuiOverlay.MOUNT_HEALTH.id(), VanillaGuiOverlay.EXPERIENCE_BAR.id(), VanillaGuiOverlay.JUMP_BAR.id(),
+            VanillaGuiOverlay.ITEM_NAME.id(), VanillaGuiOverlay.POTION_ICONS.id());
     /** Inside the Eternal Heaven domain every "system" is gone: health, armour, food, XP, items... */
-    private static final Set<NamedGuiOverlay> HIDDEN_IN_DOMAIN = HIDDEN_IN_CUTSCENE;
+    private static final Set<ResourceLocation> HIDDEN_IN_DOMAIN = HIDDEN_IN_CUTSCENE;
 
     private static GodBossEntity active;
     private static GodBossEntity overlayBoss;
@@ -179,8 +163,8 @@ private static Set<NamedGuiOverlay> createOverlaySet(VanillaGuiOverlay... overla
 
     @SubscribeEvent
     public static void onOverlayPre(RenderGuiOverlayEvent.Pre event) {
-        if (engaged && HIDDEN_IN_CUTSCENE.contains(event.getOverlay())) event.setCanceled(true);
-        else if (inDomain && HIDDEN_IN_DOMAIN.contains(event.getOverlay())) event.setCanceled(true);
+        if (engaged && HIDDEN_IN_CUTSCENE.contains(event.getOverlay().id())) event.setCanceled(true);
+        else if (inDomain && HIDDEN_IN_DOMAIN.contains(event.getOverlay().id())) event.setCanceled(true);
     }
 
     // ------------------------------------------------------------------ the scripts
