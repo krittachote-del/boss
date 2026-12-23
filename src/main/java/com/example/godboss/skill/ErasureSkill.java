@@ -6,6 +6,7 @@ import com.example.godboss.entity.GodBossEntity;
 import com.example.godboss.entity.SkillFxEntity;
 import com.example.godboss.registry.ModEntities;
 import net.minecraft.core.particles.ParticleOptions;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -80,7 +81,9 @@ public final class ErasureSkill {
         if (target instanceof ServerPlayer player) {
             // A connected player must not be discarded (that desyncs the session), so "erasure" means
             // a kill with a damage source that bypasses creative mode, armour, totems and invulnerability.
-            DamageSource src = level.damageSources().source(DamageTypes.GENERIC_KILL, boss);
+            // DamageSources#source(..) is private in 1.20.1, so the source is built from the registry holder
+            var holder = level.registryAccess().registryOrThrow(Registries.DAMAGE_TYPE).getHolderOrThrow(DamageTypes.GENERIC_KILL);
+            DamageSource src = new DamageSource(holder, boss, boss);
             player.hurt(src, Float.MAX_VALUE);
         } else {
             TerminationQueue.enqueue(level, target);   // removed at the end of this level tick (never while iterating)

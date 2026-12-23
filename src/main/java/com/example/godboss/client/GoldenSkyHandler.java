@@ -105,7 +105,7 @@ public final class GoldenSkyHandler {
         float g = partial(prevGold, gold, pt), s = partial(prevSpace, space, pt), dm = CutsceneClient.getDomainTint((float) pt);
         if (g <= 0.001F && s <= 0.001F && dm <= 0.001F) return;
 
-        Matrix4f m = event.getPoseStack();           // Forge 1.20.1: this IS the camera-rotated model-view matrix (not a PoseStack)
+        Matrix4f m = event.getPoseStack().last().pose();   // Forge 47.3.0 (1.20.1): getPoseStack() is a PoseStack, already rotated by the camera
         RenderSystem.enableBlend();
         RenderSystem.defaultBlendFunc();
         RenderSystem.depthMask(false);
