@@ -4,6 +4,7 @@ import com.example.godboss.config.GodBossConfig;
 import com.example.godboss.entity.CelestialDragonEntity;
 import com.example.godboss.entity.GodBossEntity;
 import com.example.godboss.entity.SkillFxEntity;
+import com.example.godboss.power.GodPower;
 import com.example.godboss.registry.ModEntities;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.registries.Registries;
@@ -67,7 +68,7 @@ public final class ErasureSkill {
         if (e == boss || e instanceof GodBossEntity || e instanceof CelestialDragonEntity || e instanceof SkillFxEntity || e.isRemoved()) return false;
         if (e.getType().is(ModEntities.ERASE_IMMUNE)) return false;
         if (e instanceof Player p) {
-            return GodBossConfig.ERASE_PLAYERS.get() && !p.isSpectator() && p.isAlive();
+            return GodBossConfig.ERASE_PLAYERS.get() && !p.isSpectator() && p.isAlive() && !GodPower.has(p);
         }
         if (e instanceof LivingEntity) return true;
         return GodBossConfig.ERASE_NON_LIVING.get();
@@ -86,7 +87,8 @@ public final class ErasureSkill {
             DamageSource src = new DamageSource(holder, boss, boss);
             player.hurt(src, Float.MAX_VALUE);
         } else {
-            TerminationQueue.enqueue(level, target);   // removed at the end of this level tick (never while iterating)
+            ForceErase.prepare(target);                // invulnerability, effects and health first ...
+            TerminationQueue.enqueue(level, target);   // ... then removed at the end of this level tick (never while iterating)
         }
     }
 

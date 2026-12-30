@@ -3,6 +3,7 @@ package com.example.godboss;
 import com.example.godboss.entity.CelestialDragonEntity;
 import com.example.godboss.entity.GodBossEntity;
 import com.example.godboss.entity.SkillFxEntity;
+import com.example.godboss.power.GodPower;
 import com.example.godboss.registry.ModEntities;
 import com.example.godboss.skill.DomainManager;
 import net.minecraft.world.entity.Entity;
@@ -30,6 +31,7 @@ public final class DomainEvents {
 
     public static boolean ruled(Entity e) {
         if (e == null || e.level().isClientSide) return false;
+        if (GodPower.has(e)) return false;                       // God Power holders are not under the domain's rules
         if (e instanceof GodBossEntity || e instanceof CelestialDragonEntity || e instanceof SkillFxEntity) return false;
         if (e.getType().is(ModEntities.BEYOND_DOMAIN)) return false;
         return DomainManager.isInside(e.level(), e.position());

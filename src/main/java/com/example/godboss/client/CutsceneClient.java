@@ -79,7 +79,8 @@ public final class CutsceneClient {
             if (e instanceof GodBossEntity b && !b.isRemoved() && b.inCutscene()) {
                 double d = b.distanceToSqr(mc.player);
                 if (d < bestOvl) { bestOvl = d; ovl = b; }
-                if (d < best && !(b.getState() == GodBossEntity.FINAL && b.getStateTicks() >= 395)) { best = d; boss = b; }
+                // the owner of an avatar keeps full control: no camera takeover for their own skills
+                if (d < best && !b.isAvatarOf(mc.player) && !(b.getState() == GodBossEntity.FINAL && b.getStateTicks() >= 395)) { best = d; boss = b; }
             } else if (e instanceof SkillFxEntity fx && !fx.isRemoved()) {
                 if (fx.getKind() == SkillFxEntity.BIG_BANG && fx.getAgeTicks() < 10 && fx.distanceToSqr(mc.player) < 500 * 500) {
                     targetShake = Math.max(targetShake, 0.8F * (1.0F - fx.getAgeTicks() / 10.0F));
@@ -94,7 +95,7 @@ public final class CutsceneClient {
             }
         }
         overlayBoss = ovl;
-        inDomain = domainNow;
+        inDomain = domainNow && !ClientGodState.isEnabled();      // God Power holders are not under the domain's rules
         domainTint += ((domainNow ? domainStrength : 0.0F) - domainTint) * 0.08F;
 
         if (boss != null) {

@@ -37,20 +37,11 @@ public final class TerminationQueue {
         Queue<Entity> queue = QUEUES.get(level.dimension());
         if (queue == null || queue.isEmpty()) return;
         Entity e;
-        for (int i = 0; i < BUDGET_PER_TICK && (e = queue.poll()) != null; i++) terminate(e);
+        for (int i = 0; i < BUDGET_PER_TICK && (e = queue.poll()) != null; i++) terminate(level, e);
     }
 
-    private static void terminate(Entity e) {
+    private static void terminate(ServerLevel level, Entity e) {
         if (e.isRemoved() || e instanceof Player) return;
-        try {
-            e.kill();                                            // what /kill does
-        } catch (Throwable t) {
-            GodBossMod.LOGGER.debug("kill() threw for {}", e, t);
-        }
-        try {
-            if (!e.isRemoved()) e.setRemoved(Entity.RemovalReason.KILLED);   // entities that override remove()/kill() still end here
-        } catch (Throwable t) {
-            GodBossMod.LOGGER.debug("setRemoved threw for {}", e, t);
-        }
+        ForceErase.execute(level, e);                    // kill(), forceErase mixin, invalidateCaps, level callback, anti-respawn
     }
 }

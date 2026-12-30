@@ -20,6 +20,11 @@ public final class ClientModEvents {
     }
 
     @SubscribeEvent
+    public static void registerKeys(net.minecraftforge.client.event.RegisterKeyMappingsEvent event) {
+        event.register(GodKeys.WHEEL);
+    }
+
+    @SubscribeEvent
     public static void registerOverlays(RegisterGuiOverlaysEvent event) {
         event.registerAboveAll("infinity", InfinityOverlay.OVERLAY);
         event.registerAboveAll("cutscene", CutsceneOverlay.OVERLAY);

@@ -18,6 +18,14 @@ public class GodBossRenderer extends GeoEntityRenderer<GodBossEntity> {
         }
     }
 
+    /** In first person the owner's own avatar would surround the camera, so it is not drawn for them. */
+    @Override
+    public boolean shouldRender(GodBossEntity entity, net.minecraft.client.renderer.culling.Frustum frustum, double camX, double camY, double camZ) {
+        net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
+        if (entity.isAvatarOf(mc.player) && mc.options.getCameraType().isFirstPerson()) return false;
+        return super.shouldRender(entity, frustum, camX, camY, camZ);
+    }
+
     @Override protected int getBlockLightLevel(GodBossEntity entity, BlockPos pos) { return 15; }
     @Override protected int getSkyLightLevel(GodBossEntity entity, BlockPos pos) { return 15; }
 }

@@ -16,5 +16,8 @@
   "entity.godboss.god_boss.phase2": "จุดจบสัมบูรณ์",
   "entity.godboss.skill_fx": "เอฟเฟกต์สกิล",
   "entity.godboss.celestial_dragon": "มังกรสวรรค์",
-  "commands.godboss.done": "ใช้กับบอส %s ตัวแล้ว"
+  "commands.godboss.done": "ใช้กับบอส %s ตัวแล้ว",
+  "key.godboss.wheel": "วงล้อ God Power",
+  "key.categories.godboss": "God Boss",
+  "item.godboss.cosmos_sword": "THE SWORD OF COSMOS"
 }

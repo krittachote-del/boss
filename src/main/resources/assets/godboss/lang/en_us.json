@@ -16,5 +16,8 @@
   "entity.godboss.god_boss.phase2": "THE ABSOLUTE END",
   "entity.godboss.skill_fx": "Skill Effect",
   "entity.godboss.celestial_dragon": "Celestial Dragon",
-  "commands.godboss.done": "Applied to %s God Boss(es)"
+  "commands.godboss.done": "Applied to %s God Boss(es)",
+  "key.godboss.wheel": "God Power wheel",
+  "key.categories.godboss": "God Boss",
+  "item.godboss.cosmos_sword": "THE SWORD OF COSMOS"
 }

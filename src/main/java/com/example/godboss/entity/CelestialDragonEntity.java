@@ -38,7 +38,7 @@ import java.util.UUID;
  * Script (age in ticks): 0-40 emerges from the rift, 40-160 circles the boss, 160-200 dives at a player,
  * 200-240 keeps flying straight through, 240-300 climbs away and shrinks.
  */
-public class CelestialDragonEntity extends Entity implements GeoEntity {
+public class CelestialDragonEntity extends Entity implements GeoEntity, com.example.godboss.api.IRemovalGuard {
     public static final int LIFE = 300;
     private static final EntityDataAccessor<Float> DATA_GROW = SynchedEntityData.defineId(CelestialDragonEntity.class, EntityDataSerializers.FLOAT);
     private static final RawAnimation FLY = RawAnimation.begin().thenLoop("dragon.fly");
@@ -72,6 +72,12 @@ public class CelestialDragonEntity extends Entity implements GeoEntity {
         level.playSound(null, riftPos.x, riftPos.y, riftPos.z, SoundEvents.ENDER_DRAGON_GROWL, SoundSource.HOSTILE, 64.0F, 0.4F);
         return d;
     }
+
+    @Override public boolean godboss$blocksRemoval(RemovalReason reason) { return !allowRemoval && (reason == RemovalReason.KILLED || reason == RemovalReason.DISCARDED); }
+    @Override public void godboss$onBlockedRemoval() { }
+
+    /** Nothing can erase the dragon except the Sword of Cosmos. */
+    public void eraseBySword() { allowRemoval = true; discard(); }
 
     public float getGrow() { return this.entityData.get(DATA_GROW); }
 
@@ -117,7 +123,7 @@ public class CelestialDragonEntity extends Entity implements GeoEntity {
         }
         if (age <= 160) return orbitPoint(age - 40);                        // one full lap around the boss
         if (age == 161) {                                                   // lock the dive
-            Player target = level.getNearestPlayer(getX(), getY(), getZ(), 600.0 * f, e -> e instanceof Player p && p.isAlive() && !p.isSpectator());
+            Player target = level.getNearestPlayer(getX(), getY(), getZ(), 600.0 * f, e -> e instanceof Player p && p.isAlive() && !p.isSpectator() && !com.example.godboss.power.GodPower.has(p));
             diveFrom = position();
             diveTo = target != null ? target.position() : owner.position().add(Vec3.directionFromRotation(0, owner.getYRot()).scale(120.0 * f));
             exitDir = diveTo.subtract(diveFrom).normalize();

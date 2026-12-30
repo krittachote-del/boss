@@ -68,6 +68,24 @@ File > Open Model → เลือก `assets/godboss/geo/boss_model.geo.json` (
 
 Phase 2 ตายจริง: ครั้งแรกที่ถูกพยายามฆ่า → THE WORLD IS END (ตั้งค่าได้ `phase2LastStands`) ครั้งต่อไป → `OH NO` → `THE END IS COMING` → ห้วงอวกาศ ดวงตาเปิด → `TO BE CONTINUE` → `TO BE END` → ตัดกลับ
 
+## /godpower — ให้ผู้เล่นได้พลังของบอส
+`/godpower` (OP) ให้พลังและเปิดวงล้อ (กด **G** เปิดซ้ำได้) · `/godpower off` ถอนพลัง
+- **ป้องกัน:** ไม่รับดาเมจ/ไม่ตาย/ไม่กระเด็น/เอฟเฟกต์ร้ายหาย/หิวและอากาศเต็มเสมอ/บินได้ รอดจากการลบของบอสและกฎของโดม
+- **วงล้อ:** แปลงร่าง Phase 1 / Phase 2 / กลับร่างเดิม, ท่าทั้ง 8 ของบอส (ร่ายผ่าน "อวตาร" ที่ผูกกับตัวคุณ เล็งด้วยสายตา), ดาบ THE SWORD OF COSMOS, และ ABSOLUTE ERASURE
+- แถบหัวใจกลายเป็นคำว่า **GOD** แบบ error (ดำใน Phase 2)
+
+## THE SWORD OF COSMOS
+ชื่อ ดาเมจ และความเร็วโจมตีเป็น `???` ที่กระพริบ ขาว/ดำ/เทา ตัวอักษรเปลี่ยนไปมา ตีแล้วไม่ใช้ดาเมจ จึงไม่โดนระบบป้องกัน HP ใดๆ เป้าหมายจะถูก "ลบ" ผ่านบันไดการลบด้านล่าง
+(บอสนี้เองจะถูกนับเป็นการพยายามฆ่า เข้าสู่ขั้นตอนเฟส) ไม่มี cooldown
+
+## บันไดการลบ (`ForceErase`) ใช้กับดาบ, ABSOLUTE ERASURE และท่าลบทุกท่าของบอส
+1. `setInvulnerable(false)` + ล้างเอฟเฟกต์/absorption  2. เจาะค่า `DATA_HEALTH_ID` ผ่าน reflection เป็น 0 แล้ว `setHealth(0)`
+3. เข้าคิว ลบตอนท้าย tick ของ level (ไม่ลบกลางลูป)  4. `kill()` → Mixin `godboss$forceErase()` = `setRemoved(KILLED)` ข้าม override ของคลาสลูก
+5. `invalidateCaps()`  6. ถ้ายังค้างในระบบ level เรียก `EntityInLevelCallback.onRemove(KILLED)` (1.20.1 เก็บเอนทิตีใน section storage ไม่ใช่ใน chunk จึงไม่มี `chunk.removeEntity`)
+7. Anti-respawn: ชนิดเดียวกันห้ามเข้าโลกแถวนั้น 10 วินาที (กันบอสที่เสกตัวเองใหม่)
+Mixin ยังปิดช่องที่ Java override ทำไม่ได้: `Entity.setRemoved` เป็น `final` ตอนนี้บอสของเรากันได้แม้ม็อดอื่นเรียกตรงๆ
+(ตั้งค่าใน `build.gradle`/`settings.gradle`/`godboss.mixins.json`)
+
 ## คำสั่ง (OP)
 `/godboss spawn` · `/godboss defeat` (เหมือน /kill) · `/godboss phase2` · `/godboss cast <spatial|beam|ultimate|dragon|punch|cosmos|worldend|domain>` · `/godboss forceremove` (ข้ามทุกอย่างเมื่อเซฟค้าง)
 
@@ -77,7 +95,7 @@ Phase 2 ตายจริง: ครั้งแรกที่ถูกพย�
 
 ## ข้อจำกัดที่ควรรู้
 - **ยังไม่เคย compile หรือรันในเกมจริง** (เครื่องที่สร้างเข้า maven ของ Forge ไม่ได้) ผมตรวจ API ของ GeckoLib/Forge จากซอร์สแล้ว และมีสคริปต์ audit แต่รอบแรกอาจมี compile error เล็กน้อย
-- `Entity.setRemoved()` เป็น `final` override ไม่ได้ ม็อดอื่นที่เรียกตรงๆ จะลบบอสได้ ถ้าต้องกันจุดนี้ต้องใช้ Mixin (ยังไม่ได้ใส่เพื่อไม่เพิ่มความเสี่ยงตอน build)
+- Mixin เพิ่งเปิดใช้ (MixinGradle 0.7) ถ้า build พังที่ขั้นตอน mixin ส่ง log มาได้เลย
 - เอฟเฟกต์ทั้งหมดเป็นลูกบาศก์ซ้อนกัน (GeckoLib ไม่รองรับพื้นผิวโค้ง) หน้าตาเป็นแบบ low-poly ที่ปรับแต่งได้ใน `tools/generate_fx.py`
 - HP สูงสุดของ vanilla ถูกจำกัดที่ **1024** (`Float.MAX_VALUE` ใช้ไม่ได้) ความอมตะมาจากการ override `hurt/kill/remove/setHealth` ไม่ใช่จากค่า HP
 - ผู้เล่นไม่ถูก `discard()` (จะทำให้ session พัง) แต่ถูกฆ่าด้วยดาเมจที่ทะลุ Creative/Totem/เกราะ

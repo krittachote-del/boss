@@ -47,6 +47,8 @@ import software.bernie.geckolib.util.GeckoLibUtil;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
 
 /**
  * The God-tier boss, two phases.
@@ -62,7 +64,7 @@ import java.util.List;
  * state changes are forced onto the server thread. {@link net.minecraft.world.entity.Entity#setRemoved} is final and
  * cannot be overridden without a Mixin - this is the one gap, documented in the README.
  */
-public class GodBossEntity extends Monster implements GeoEntity {
+public class GodBossEntity extends Monster implements GeoEntity, com.example.godboss.api.IRemovalGuard {
     public static final int SPAWN = 0, IDLE = 1, SPATIAL = 2, BEAM = 3, ULTIMATE = 4, DEATH = 5, TRANSFORM = 6,
             WORLD_END = 7, FINAL = 8, DRAGON = 9, PUNCH = 10, COSMOS = 11, DOMAIN = 12, DOMAIN_BREAK = 13;
 
@@ -83,6 +85,9 @@ public class GodBossEntity extends Monster implements GeoEntity {
     private static final EntityDataAccessor<Integer> DATA_PHASE = SynchedEntityData.defineId(GodBossEntity.class, EntityDataSerializers.INT);
     /** (attackerId + 1) << 8 | hitCounter - changes on every hit so the attacker's client can flash "INFINITY". */
     private static final EntityDataAccessor<Integer> DATA_HIT = SynchedEntityData.defineId(GodBossEntity.class, EntityDataSerializers.INT);
+
+    /** Present when this boss is a God Power avatar: the player it follows and whose look direction aims its skills. */
+    private static final EntityDataAccessor<Optional<UUID>> DATA_OWNER = SynchedEntityData.defineId(GodBossEntity.class, EntityDataSerializers.OPTIONAL_UUID);
 
     private static final RawAnimation ANIM_SPAWN = RawAnimation.begin().thenPlay("animation.boss.spawn");
     private static final RawAnimation ANIM_IDLE = RawAnimation.begin().thenLoop("animation.boss.idle");
@@ -124,6 +129,7 @@ public class GodBossEntity extends Monster implements GeoEntity {
     private Vec3 domainCenter = Vec3.ZERO;
     private SkillFxEntity domainFx;
     private boolean domainActive;
+    private boolean discardOnLoad;
 
     public GodBossEntity(EntityType<? extends GodBossEntity> type, Level level) {
         super(type, level);
@@ -151,6 +157,7 @@ public class GodBossEntity extends Monster implements GeoEntity {
         this.entityData.define(DATA_STATE, SPAWN);
         this.entityData.define(DATA_PHASE, 1);
         this.entityData.define(DATA_HIT, 0);
+        this.entityData.define(DATA_OWNER, Optional.empty());
     }
 
     public int getState() { return this.entityData.get(DATA_STATE); }
@@ -196,6 +203,8 @@ public class GodBossEntity extends Monster implements GeoEntity {
     }
 
     private void serverTick(ServerLevel level) {
+        if (discardOnLoad) { forceRemove(); return; }              // avatars are never restored from disk
+        if (isAvatar() && !avatarFollowOwner(level)) return;
         if (!scaleApplied) {
             PehkuiCompat.setBaseScale(this, GodBossConfig.BOSS_SCALE.get().floatValue());
             scaleApplied = true;
@@ -210,7 +219,7 @@ public class GodBossEntity extends Monster implements GeoEntity {
                 if (stateTicks == 1) level.playSound(null, getX(), getY(), getZ(), SoundEvents.WITHER_SPAWN, SoundSource.HOSTILE, 10.0F, 0.5F);
                 if (stateTicks >= SPAWN_TICKS) enterIdle();
             }
-            case IDLE -> idleTick(level);
+            case IDLE -> { if (!isAvatar()) idleTick(level); }
             case SPATIAL -> spatialTick(level);
             case BEAM -> beamTick(level);
             case ULTIMATE -> ultimateTick(level);
@@ -247,6 +256,7 @@ public class GodBossEntity extends Monster implements GeoEntity {
     }
 
     private Player findTarget(ServerLevel level) {
+        if (isAvatar()) return null;                               // an avatar is aimed by its owner, not by AI
         double range = GodBossConfig.ENGAGE_RANGE.get() * getRangeFactor();
         return level.getNearestPlayer(getX(), getY(), getZ(), range, e -> e instanceof Player p && p.isAlive() && !p.isSpectator());
     }
@@ -304,6 +314,7 @@ public class GodBossEntity extends Monster implements GeoEntity {
     // ---- skill 2: beam - the right arm points forward, targets on the ray are overwritten
     private void beamTick(ServerLevel level) {
         if (stateTicks < BEAM_START_TICK) {
+            if (isAvatar()) aimPoint = ownerLookPoint(level, GodBossConfig.BEAM_RANGE.get() * getRangeFactor());
             Player target = findTarget(level);
             if (target != null) {
                 face(target.position());
@@ -543,6 +554,7 @@ public class GodBossEntity extends Monster implements GeoEntity {
         MinecraftServer server = this.level().getServer();
         if (server == null) return;                                // client side: nothing to do
         if (!server.isSameThread()) { server.execute(this::requestLethal); return; }
+        if (isAvatar()) return;                                    // an avatar cannot die; it is removed with /godpower or by its owner
         if (allowRemoval || isRemoved() || inCutscene()) return;   // cutscenes cannot be skipped or restarted
         if (getPhase() == 1) beginDeath();
         else if (lastStands < GodBossConfig.PHASE2_LAST_STANDS.get()) { lastStands++; beginWorldEnd(); }
@@ -617,6 +629,13 @@ public class GodBossEntity extends Monster implements GeoEntity {
     }
 
     // ---- admin API (commands)
+    // ---- Entity#setRemoved is final: EntityMixin asks these two before it runs
+    @Override public boolean godboss$blocksRemoval(RemovalReason reason) { return !allowRemoval && (reason == RemovalReason.KILLED || reason == RemovalReason.DISCARDED); }
+    @Override public void godboss$onBlockedRemoval() { requestLethal(); }
+
+    /** The Sword of Cosmos counts as a lethal attempt even though ordinary damage never lands. */
+    public void swordStrike() { requestLethal(); }
+
     /** Same as a lethal attempt (/kill): goes through the phases. */
     public void beginDefeat() { requestLethal(); }
 
@@ -638,6 +657,57 @@ public class GodBossEntity extends Monster implements GeoEntity {
     public void debugCast(int state) {
         if (level().isClientSide || getPhase() != 2 && (state == DRAGON || state == PUNCH || state == COSMOS || state == WORLD_END || state == DOMAIN)) return;
         if (state == WORLD_END) beginWorldEnd(); else setState(state);
+    }
+
+
+    // ------------------------------------------------------------------ God Power avatar API
+    public Optional<UUID> getOwnerUuid() { return this.entityData.get(DATA_OWNER); }
+
+    public boolean isAvatar() { return this.entityData.get(DATA_OWNER).isPresent(); }
+
+    public boolean isAvatarOf(Player p) {
+        return p != null && this.entityData.get(DATA_OWNER).map(u -> u.equals(p.getUUID())).orElse(false);
+    }
+
+    /** Binds this boss to a player. It follows them, is aimed by their view, shows no boss bar and cannot die. */
+    public void bindAvatar(ServerPlayer owner, int phase, boolean flourish) {
+        this.entityData.set(DATA_OWNER, Optional.of(owner.getUUID()));
+        scaleApplied = true;
+        setAvatarForm(phase, flourish);
+    }
+
+    /** Phase 1 / Phase 2 body. With the flourish the spawn animation (descent through the sky circle) plays. */
+    public void setAvatarForm(int phase, boolean flourish) {
+        this.entityData.set(DATA_PHASE, Mth.clamp(phase, 1, 2));
+        scheduled.clear();
+        closeDomain();
+        PehkuiCompat.setBaseScale(this, (phase == 2 ? GodBossConfig.PHASE2_SCALE : GodBossConfig.BOSS_SCALE).get().floatValue());
+        setState(flourish ? SPAWN : IDLE);
+    }
+
+    /** Starts a skill if the avatar is free. */
+    public boolean castSkill(int state) {
+        if (level().isClientSide || getState() != IDLE) return false;
+        if (state == WORLD_END) beginWorldEnd(); else setState(state);
+        return true;
+    }
+
+    /** Keeps the avatar glued to its owner. @return false when the avatar was removed. */
+    private boolean avatarFollowOwner(ServerLevel level) {
+        UUID id = this.entityData.get(DATA_OWNER).orElse(null);
+        Player owner = id != null ? level.getPlayerByUUID(id) : null;
+        if (owner == null || owner.isRemoved() || !owner.isAlive() || owner.isSpectator()) { forceRemove(); return false; }
+        setPos(owner.getX(), owner.getY(), owner.getZ());
+        setYRot(owner.getYRot());
+        setYHeadRot(owner.getYRot());
+        this.yBodyRot = owner.getYRot();
+        return true;
+    }
+
+    private Vec3 ownerLookPoint(ServerLevel level, double range) {
+        UUID id = this.entityData.get(DATA_OWNER).orElse(null);
+        Player owner = id != null ? level.getPlayerByUUID(id) : null;
+        return owner == null ? position().add(forward().scale(range)) : owner.getEyePosition().add(owner.getLookAngle().scale(range));
     }
 
     // ------------------------------------------------------------------ protection ("God-tier")
@@ -709,7 +779,7 @@ public class GodBossEntity extends Monster implements GeoEntity {
     @Override
     public void startSeenByPlayer(ServerPlayer player) {
         super.startSeenByPlayer(player);
-        bossEvent.addPlayer(player);
+        if (!isAvatar()) bossEvent.addPlayer(player);
     }
 
     @Override
@@ -731,12 +801,14 @@ public class GodBossEntity extends Monster implements GeoEntity {
         tag.putInt("GodPhase", getPhase());
         tag.putInt("LastStands", lastStands);
         tag.putBoolean("ScaleApplied", scaleApplied);
+        if (isAvatar()) tag.putBoolean("Avatar", true);
     }
 
     @Override
     public void readAdditionalSaveData(CompoundTag tag) {
         super.readAdditionalSaveData(tag);
         scaleApplied = tag.getBoolean("ScaleApplied");
+        discardOnLoad = tag.getBoolean("Avatar");
         lastStands = tag.getInt("LastStands");
         int phase = tag.contains("GodPhase") ? Mth.clamp(tag.getInt("GodPhase"), 1, 2) : 1;
         this.entityData.set(DATA_PHASE, phase);

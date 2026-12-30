@@ -1,0 +1,13 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "com.example.godboss.mixin",
+  "compatibilityLevel": "JAVA_17",
+  "refmap": "godboss.refmap.json",
+  "mixins": [
+    "EntityMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  }
+}

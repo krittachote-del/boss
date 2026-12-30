@@ -26,6 +26,7 @@ public class GodBossMod {
         ModItems.ITEMS.register(modBus);
         modBus.addListener(this::registerAttributes);
         modBus.addListener(this::addToCreativeTab);
+        modBus.addListener((net.minecraftforge.fml.event.lifecycle.FMLCommonSetupEvent e) -> e.enqueueWork(com.example.godboss.network.ModNetwork::register));
         ModLoadingContext.get().registerConfig(ModConfig.Type.COMMON, GodBossConfig.SPEC);
     }
 
@@ -36,6 +37,9 @@ public class GodBossMod {
     private void addToCreativeTab(BuildCreativeModeTabContentsEvent event) {
         if (event.getTabKey() == CreativeModeTabs.SPAWN_EGGS) {
             event.accept(ModItems.GOD_BOSS_SPAWN_EGG);
+        }
+        if (event.getTabKey() == CreativeModeTabs.COMBAT) {
+            event.accept(ModItems.COSMOS_SWORD);
         }
     }
 }

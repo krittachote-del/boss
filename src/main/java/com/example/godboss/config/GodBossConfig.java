@@ -25,6 +25,7 @@ public final class GodBossConfig {
     public static final ForgeConfigSpec.DoubleValue COSMOS_IMPACT_RADIUS;
     public static final ForgeConfigSpec.DoubleValue COSMOS_FINAL_RADIUS;
     public static final ForgeConfigSpec.DoubleValue DOMAIN_RADIUS;
+    public static final ForgeConfigSpec.DoubleValue GODPOWER_ERASE_RADIUS;
     public static final ForgeConfigSpec.BooleanValue DOMAIN_SHATTER_BY_CREATIVE;
 
     static {
@@ -55,6 +56,7 @@ public final class GodBossConfig {
                 .defineInRange("punchRadius", 400.0, 10.0, 3000.0);
         COSMOS_IMPACT_RADIUS = b.comment("Radius (blocks at scale 10) of every thrown universe's big bang.")
                 .defineInRange("cosmosImpactRadius", 45.0, 5.0, 500.0);
+        GODPOWER_ERASE_RADIUS = b.comment("Radius (blocks) of the God Power skill ABSOLUTE ERASURE.").defineInRange("godPowerEraseRadius", 120.0, 5.0, 2000.0);
         DOMAIN_RADIUS = b.comment("Radius (blocks at scale 10) of the Eternal Heaven domain.")
                 .defineInRange("domainRadius", 250.0, 20.0, 2000.0);
         DOMAIN_SHATTER_BY_CREATIVE = b.comment("Creative-mode players count as beings beyond the domain's rules and shatter it. "
